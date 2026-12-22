@@ -14,6 +14,8 @@ add_subdirectory(Sensor)
 add_subdirectory(Communication)
 add_subdirectory(Configuration)
 add_subdirectory(Calibration)
+add_subdirectory(Model)
+add_subdirectory(Application)
 if(BUILD_GUI)
   add_subdirectory(GUI)
   add_subdirectory(App)   # thin executable that wires the modules together

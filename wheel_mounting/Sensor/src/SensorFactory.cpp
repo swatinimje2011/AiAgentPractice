@@ -1,7 +1,6 @@
 #include "Sensor/SensorFactory.h"
 
 #include "Sensor/SimEnsensoSensor.h"
-#include "Sensor/SimLidarSensor.h"
 
 namespace wm {
 
@@ -9,14 +8,13 @@ namespace {
 template <class T>
 SensorFactory::Entry entryOf() {
   T s;
-  return {s.id(), s.displayName(), s.description(), s.namePrefix()};
+  return {s.id(), s.displayName(), s.description(), s.namePrefix(), s.serialPrefix()};
 }
 }  // namespace
 
 SensorFactory::SensorFactory() {
   // Register new sensors here.
   regs_.push_back({entryOf<SimEnsensoSensor>(), [] { return std::make_unique<SimEnsensoSensor>(); }});
-  regs_.push_back({entryOf<SimLidarSensor>(), [] { return std::make_unique<SimLidarSensor>(); }});
 }
 
 SensorFactory& SensorFactory::instance() {

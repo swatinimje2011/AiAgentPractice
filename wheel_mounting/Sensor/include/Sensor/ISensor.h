@@ -5,6 +5,8 @@
 #include <mutex>
 #include <string>
 
+#include "Sensor/WheelSpec.h"
+
 namespace wm {
 
 using Cloud = pcl::PointCloud<pcl::PointXYZ>;
@@ -40,6 +42,9 @@ class ISensor {
   /// Empty = not calibrated.
   std::string calibrationJson() const { std::lock_guard<std::mutex> l(m_); return calibration_; }
   void setCalibrationJson(std::string j) { std::lock_guard<std::mutex> l(m_); calibration_ = std::move(j); }
+
+  /// Tells a simulated sensor which wheel is in front of it. Real sensors ignore it (they see the real wheel).
+  virtual void setWheelUnderTest(const WheelSpec&) {}
 
   virtual bool connect() = 0;
   virtual void disconnect() = 0;

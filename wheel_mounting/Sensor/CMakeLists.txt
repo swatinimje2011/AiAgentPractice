@@ -7,7 +7,6 @@ add_library(Sensor STATIC
   src/SensorFactory.cpp
   src/SensorManager.cpp
   src/SimEnsensoSensor.cpp
-  src/SimLidarSensor.cpp
 )
 add_library(wm::Sensor ALIAS Sensor)
 target_include_directories(Sensor PUBLIC include ${PCL_INCLUDE_DIRS})

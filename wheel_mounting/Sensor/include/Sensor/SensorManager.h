@@ -44,7 +44,7 @@ class SensorManager {
   /// Last serial number handed out per prefix ("ENS" -> 3). Saved so serials are never reused,
   /// even after the sensor that had the highest number was deleted.
   std::map<std::string, int> serialCounters() const { return serialCounters_; }
-  void setSerialCounters(const std::map<std::string, int>& counters);  ///< keeps the larger value per prefix
+  void setSerialCounters(const std::map<std::string, int>& counters);  ///< keeps the larger value per prefix; unknown prefixes are ignored
 
   std::vector<std::shared_ptr<ISensor>> sensors() const { return sensors_; }
   std::vector<std::shared_ptr<ISensor>> connectedSensors() const;

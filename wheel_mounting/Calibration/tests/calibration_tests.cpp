@@ -55,6 +55,16 @@ int main() {
   CHECK(s2.handEye().valid && s2.handEye().flangeFromCamera == he.flangeFromCamera && s2.handEye().poses == 12);
   CHECK(s2.cameraViewCount() == 0);                           // captured views are not stored
   CHECK(s2.captureRobotPose().ok);                            // a loaded camera calibration can be used right away
+  {
+    using wm::CalibrationLevel;
+    CHECK(CalibrationSession::levelOf(json) == (s.handEye().valid ? CalibrationLevel::Full : CalibrationLevel::IntrinsicOnly));
+    CHECK(CalibrationSession::levelOf("") == CalibrationLevel::None);
+    CHECK(CalibrationSession::levelOf("not json") == CalibrationLevel::None);
+    CHECK(CalibrationSession::levelOf(R"({"version":1})") == CalibrationLevel::None);
+    CHECK(CalibrationSession::levelOf(R"({"handEye":{}})") == CalibrationLevel::None);   // hand-eye alone is meaningless
+    CHECK(CalibrationSession::levelOf(R"({"camera":{}})") == CalibrationLevel::IntrinsicOnly);
+    CHECK(CalibrationSession::levelOf(R"({"camera":{},"handEye":{}})") == CalibrationLevel::Full);
+  }
   CHECK(!s2.loadJson("not json") && s2.camera().valid);       // bad text leaves the session unchanged
   CHECK(!s2.loadJson(R"({"camera":{"left":{}}})"));
 

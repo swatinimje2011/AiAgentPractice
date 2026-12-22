@@ -23,29 +23,55 @@ struct InterfaceRecord {
   std::string name;
   int port = 0;
 };
+struct ModelRecord {
+  std::string id, name;
+  double rimDiameterInch = 0, rimWidthInch = 0, boltCirclePcdMm = 0, boltHoleDiameterMm = 0, centreBoreMm = 0, offsetEtMm = 0;
+  int boltCount = 0;
+  std::string sensorName, sensorSerial;  ///< sensor chosen for / used to capture the model
+  std::string capturedAt;                ///< empty = not captured
+  std::size_t pointCount = 0;            ///< the cloud itself is a PCD file in modelsDir()
+};
+struct ModelConfig {
+  std::vector<ModelRecord> models;
+  int idCounter = 0;  ///< last model id number handed out (ids are never reused)
+};
+struct ApplicationRecord {
+  std::string name;
+  std::string zeroMeasurementModelId, sensorName, interfaceName;  ///< empty = not set
+};
 struct AppConfig {
   int version = 1;
   std::string appName = "WheelMounting";
 };
 
 /// Reads/writes the configuration files in one directory (created on the first save):
-///   Sensor.json, CommunicationInterface.json, App.json
+///   Sensor.json, CommunicationInterface.json, Model.json, Application.json, App.json
+/// and the sub-folder Models/ (point clouds of the models, see modelsDir())
 /// Writes are atomic (temp file + rename). A load returns nullopt when the file is missing
 /// (lastError() empty) or unreadable (lastError() set; the bad file is kept as <name>.corrupt).
 class ConfigStore {
  public:
   static constexpr const char* kSensorFile = "Sensor.json";
   static constexpr const char* kInterfaceFile = "CommunicationInterface.json";
+  static constexpr const char* kModelFile = "Model.json";
+  static constexpr const char* kApplicationFile = "Application.json";
   static constexpr const char* kAppFile = "App.json";
 
   explicit ConfigStore(std::filesystem::path dir) : dir_(std::move(dir)) {}
   const std::filesystem::path& dir() const { return dir_; }
+  std::filesystem::path modelsDir() const { return dir_ / "Models"; }   ///< <id>.pcd files, created on the first capture
 
   bool saveSensors(const SensorConfig& c);
   std::optional<SensorConfig> loadSensors();
 
   bool saveInterfaces(const std::vector<InterfaceRecord>& v);
   std::optional<std::vector<InterfaceRecord>> loadInterfaces();
+
+  bool saveModels(const ModelConfig& c);
+  std::optional<ModelConfig> loadModels();
+
+  bool saveApplications(const std::vector<ApplicationRecord>& v);
+  std::optional<std::vector<ApplicationRecord>> loadApplications();
 
   bool saveApp(const AppConfig& c);
   std::optional<AppConfig> loadApp();

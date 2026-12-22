@@ -117,6 +117,79 @@ std::optional<std::vector<InterfaceRecord>> ConfigStore::loadInterfaces() {
   }
 }
 
+// ---------- Model.json ----------
+
+bool ConfigStore::saveModels(const ModelConfig& c) {
+  json j;
+  j["version"] = kFormatVersion;
+  j["idCounter"] = c.idCounter;
+  j["models"] = json::array();
+  for (const auto& m : c.models)
+    j["models"].push_back({{"id", m.id}, {"name", m.name},
+                           {"wheel", {{"rimDiameterInch", m.rimDiameterInch}, {"rimWidthInch", m.rimWidthInch},
+                                      {"boltCount", m.boltCount}, {"boltCirclePcdMm", m.boltCirclePcdMm},
+                                      {"boltHoleDiameterMm", m.boltHoleDiameterMm}, {"centreBoreMm", m.centreBoreMm},
+                                      {"offsetEtMm", m.offsetEtMm}}},
+                           {"sensorName", m.sensorName}, {"sensorSerial", m.sensorSerial},
+                           {"capturedAt", m.capturedAt}, {"pointCount", m.pointCount}});
+  return writeFile(kModelFile, j.dump(2));
+}
+
+std::optional<ModelConfig> ConfigStore::loadModels() {
+  auto text = readFile(kModelFile);
+  if (!text) return std::nullopt;
+  try {
+    const json j = json::parse(*text);
+    ModelConfig c;
+    c.idCounter = j.value("idCounter", 0);
+    for (const auto& e : j.at("models")) {
+      ModelRecord m;
+      m.id = e.at("id").get<std::string>();
+      m.name = e.at("name").get<std::string>();
+      const auto& w = e.at("wheel");
+      m.rimDiameterInch = w.at("rimDiameterInch"); m.rimWidthInch = w.at("rimWidthInch");
+      m.boltCount = w.at("boltCount"); m.boltCirclePcdMm = w.at("boltCirclePcdMm");
+      m.boltHoleDiameterMm = w.at("boltHoleDiameterMm"); m.centreBoreMm = w.at("centreBoreMm");
+      m.offsetEtMm = w.at("offsetEtMm");
+      m.sensorName = e.value("sensorName", ""); m.sensorSerial = e.value("sensorSerial", "");
+      m.capturedAt = e.value("capturedAt", ""); m.pointCount = e.value("pointCount", std::size_t{0});
+      c.models.push_back(std::move(m));
+    }
+    return c;
+  } catch (const std::exception& e) {
+    quarantine(kModelFile, e.what());
+    return std::nullopt;
+  }
+}
+
+// ---------- Application.json ----------
+
+bool ConfigStore::saveApplications(const std::vector<ApplicationRecord>& v) {
+  json j;
+  j["version"] = kFormatVersion;
+  j["applications"] = json::array();
+  for (const auto& a : v)
+    j["applications"].push_back({{"name", a.name}, {"zeroMeasurementModelId", a.zeroMeasurementModelId},
+                                 {"sensorName", a.sensorName}, {"interfaceName", a.interfaceName}});
+  return writeFile(kApplicationFile, j.dump(2));
+}
+
+std::optional<std::vector<ApplicationRecord>> ConfigStore::loadApplications() {
+  auto text = readFile(kApplicationFile);
+  if (!text) return std::nullopt;
+  try {
+    const json j = json::parse(*text);
+    std::vector<ApplicationRecord> out;
+    for (const auto& e : j.at("applications"))
+      out.push_back({e.at("name").get<std::string>(), e.value("zeroMeasurementModelId", ""), e.value("sensorName", ""),
+                     e.value("interfaceName", "")});
+    return out;
+  } catch (const std::exception& e) {
+    quarantine(kApplicationFile, e.what());
+    return std::nullopt;
+  }
+}
+
 // ---------- App.json ----------
 
 bool ConfigStore::saveApp(const AppConfig& c) {

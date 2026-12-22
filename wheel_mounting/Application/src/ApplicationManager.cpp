@@ -1,0 +1,100 @@
+#include "Application/ApplicationManager.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace wm {
+
+namespace {
+std::string trim(const std::string& s) {
+  const auto b = s.find_first_not_of(" \t\r\n");
+  if (b == std::string::npos) return {};
+  return s.substr(b, s.find_last_not_of(" \t\r\n") - b + 1);
+}
+std::string lower(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+  return s;
+}
+}  // namespace
+
+std::string& ApplicationManager::field(AppItem& a, AppRef kind) {
+  switch (kind) {
+    case AppRef::ZeroMeasurement: return a.zeroMeasurementModelId;
+    case AppRef::Sensor: return a.sensorName;
+    default: return a.interfaceName;
+  }
+}
+
+bool ApplicationManager::same(AppRef kind, const std::string& a, const std::string& b) {
+  if (a.empty() || b.empty()) return false;
+  return kind == AppRef::ZeroMeasurement ? a == b : lower(trim(a)) == lower(trim(b));
+}
+
+std::string ApplicationManager::validateName(const std::string& name, const AppItem* ignore) const {
+  const std::string n = trim(name);
+  if (n.empty()) return "Please enter a name.";
+  if (n.size() > kMaxNameLength) return "Name is too long (max 40 characters).";
+  if (auto other = find(n); other && other.get() != ignore) return "An App named '" + n + "' already exists.";
+  return {};
+}
+
+std::string ApplicationManager::suggestName() const {
+  for (int i = 1;; ++i) {
+    const std::string c = "App_" + std::to_string(i);
+    if (!find(c)) return c;
+  }
+}
+
+ApplicationManager::AddResult ApplicationManager::add(const std::string& name) {
+  AppItem a;
+  a.name = name;
+  return restore(a);
+}
+
+ApplicationManager::AddResult ApplicationManager::restore(const AppItem& saved) {
+  if (std::string err = validateName(saved.name); !err.empty()) return {nullptr, err};
+  auto a = std::make_shared<AppItem>(saved);
+  a->name = trim(saved.name);
+  apps_.push_back(a);
+  return {a, {}};
+}
+
+std::string ApplicationManager::rename(const std::shared_ptr<AppItem>& app, const std::string& newName) {
+  if (!app) return "No App selected.";
+  if (std::string err = validateName(newName, app.get()); !err.empty()) return err;
+  app->name = trim(newName);
+  return {};
+}
+
+bool ApplicationManager::remove(const std::string& name) {
+  const auto a = find(name);
+  if (!a) return false;
+  apps_.erase(std::remove(apps_.begin(), apps_.end(), a), apps_.end());
+  return true;
+}
+
+std::shared_ptr<AppItem> ApplicationManager::find(const std::string& name) const {
+  const std::string key = lower(trim(name));
+  for (const auto& a : apps_) if (lower(a->name) == key) return a;
+  return nullptr;
+}
+
+std::vector<std::shared_ptr<AppItem>> ApplicationManager::usersOf(AppRef kind, const std::string& value) const {
+  std::vector<std::shared_ptr<AppItem>> out;
+  for (const auto& a : apps_) if (same(kind, field(*a, kind), value)) out.push_back(a);
+  return out;
+}
+
+int ApplicationManager::clearReference(AppRef kind, const std::string& value) {
+  int n = 0;
+  for (const auto& a : apps_) if (same(kind, field(*a, kind), value)) { field(*a, kind).clear(); ++n; }
+  return n;
+}
+
+int ApplicationManager::renameReference(AppRef kind, const std::string& oldValue, const std::string& newValue) {
+  int n = 0;
+  for (const auto& a : apps_) if (same(kind, field(*a, kind), oldValue)) { field(*a, kind) = newValue; ++n; }
+  return n;
+}
+
+}  // namespace wm

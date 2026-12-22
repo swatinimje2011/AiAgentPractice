@@ -1,0 +1,57 @@
+#pragma once
+#include <QString>
+#include <QWidget>
+#include <memory>
+
+#include "Application/ApplicationManager.h"
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+
+namespace wm {
+
+class CloudView;
+class CommInterfaceManager;
+class ModelManager;
+class SensorManager;
+
+/// Embedded page of one App: editable name, the ZeroMeasurement model (chosen from the captured
+/// models), the sensor (only connected + calibrated ones are listed) and the communication interface (only connected ones), with a preview of the ZeroMeasurement cloud.
+class AppDetailPage : public QWidget {
+  Q_OBJECT
+ public:
+  AppDetailPage(ApplicationManager& apps, ModelManager& models, SensorManager& sensors, CommInterfaceManager& interfaces,
+                QWidget* parent = nullptr);
+  void showApp(std::shared_ptr<AppItem> app);
+
+ signals:
+  void backRequested();
+  void appChanged();  ///< name or a choice changed: needs saving, tiles need a refresh
+
+ protected:
+  void showEvent(QShowEvent* e) override;  ///< models / sensors / interfaces may have changed on other tabs
+
+ private:
+  void rebuildCombos();
+  void refreshPreview();
+  void onNameEdited();
+  void onNameFinished();
+  void onZeroMeasurementSelected();
+  void onSensorSelected();
+  void onInterfaceSelected();
+
+  ApplicationManager& apps_;
+  ModelManager& models_;
+  SensorManager& sensors_;
+  CommInterfaceManager& interfaces_;
+  std::shared_ptr<AppItem> app_;
+
+  QLabel *title_, *nameError_, *zeroInfo_;
+  QLineEdit* name_;
+  QComboBox *zeroCombo_, *sensorCombo_, *interfaceCombo_;
+  CloudView* view_;
+};
+
+}  // namespace wm

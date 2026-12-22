@@ -41,6 +41,7 @@
 #include "GUI/SensorTab.h"
 #include "Sensor/SensorManager.h"
 
+int modelAppGuiTests();   // tests/model_app_tests.cpp
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
 
@@ -86,39 +87,34 @@ int main(int argc, char** argv) {
   auto* name = dlg.findChild<QLineEdit*>();
   auto* types = dlg.findChild<QListWidget*>();
 
-  CHECK(types->count() == 2);        // both available sensors are listed
+  CHECK(types->count() == 1);        // the Ensenso is the only sensor type
   CHECK(name->text() == "Ensenso_2");  // suggestion (Ensenso_1 is taken)
   CHECK(ok->isEnabled());
-  types->setCurrentRow(1);
-  CHECK(name->text() == "LiDAR_1");    // suggestion follows the selected type
-  types->setCurrentRow(0);
   name->setText("");
   CHECK(!ok->isEnabled());           // empty name
 
-  name->setText("Roof Lidar");
+  name->setText("Roof Camera");
   CHECK(ok->isEnabled());
-  CHECK(dlg.sensorName() == "Roof Lidar");
+  CHECK(dlg.sensorName() == "Roof Camera");
 
   name->setText("front camera");     // duplicate, case-insensitive
   CHECK(!ok->isEnabled());
 
-  types->setCurrentRow(1);
-  name->setText("Rear Lidar");
+  name->setText("Rear Camera");
   types->setCurrentRow(0);
-  CHECK(name->text() == "Rear Lidar");  // a name the user typed is not overwritten
-  types->setCurrentRow(1);
-  CHECK(ok->isEnabled() && dlg.typeId() == "sim_lidar");
+  CHECK(name->text() == "Rear Camera");  // a name the user typed is not overwritten
+  CHECK(ok->isEnabled() && dlg.typeId() == "sim_ensenso");
 
   // ---- Live View lists only connected sensors ----
   wm::SensorManager lm;
   auto s1 = lm.add("sim_ensenso", "Ensenso_1").sensor;
-  auto s2 = lm.add("sim_lidar", "LiDAR_1").sensor;
+  auto s2 = lm.add("sim_ensenso", "Ensenso_2").sensor;
   wm::LiveViewTab live(lm);
   auto* liveCombo = live.findChild<QComboBox*>();
   CHECK(liveCombo->count() == 0);                  // nothing connected yet
   s2->connect();
   live.refresh();
-  CHECK(liveCombo->count() == 1 && liveCombo->itemText(0) == "LiDAR_1");
+  CHECK(liveCombo->count() == 1 && liveCombo->itemText(0) == "Ensenso_2");
   s1->connect();
   live.refresh();
   CHECK(liveCombo->count() == 2);
@@ -296,13 +292,15 @@ int main(int argc, char** argv) {
     const fs::path dir = fs::temp_directory_path() / ("wm_gui_cal_" + std::to_string(::getpid()));
     wm::ConfigStore store(dir);
     wm::CommInterfaceManager noInterfaces;
+    wm::ModelManager noModels;
+    wm::ApplicationManager noApps;
     {
-      wm::ConfigBinding binding(store, km, noInterfaces);
+      wm::ConfigBinding binding(store, km, noInterfaces, noModels, noApps);
       CHECK(binding.save().empty());
     }
     wm::SensorManager km2;
     {
-      wm::ConfigBinding binding(store, km2, noInterfaces);
+      wm::ConfigBinding binding(store, km2, noInterfaces, noModels, noApps);
       CHECK(binding.restore().empty());
     }
     auto back = km2.find("Ensenso_1");
@@ -319,13 +317,17 @@ int main(int argc, char** argv) {
     const fs::path root = fs::temp_directory_path() / ("wm_gui_title_" + std::to_string(::getpid()));
     wm::MainWindow w(QString::fromStdString((root / "Config").string()));
     auto* nav = w.findChild<QListWidget*>("navigation");
-    CHECK(nav->count() == 3);
+    CHECK(nav->count() == 5);
     nav->setCurrentRow(0);
     CHECK(w.windowTitle() == "Automatic Wheel Mounting - Live View");
     nav->setCurrentRow(1);
     CHECK(w.windowTitle() == "Automatic Wheel Mounting - Sensor Setup");
     nav->setCurrentRow(2);
     CHECK(w.windowTitle() == "Automatic Wheel Mounting - Communication Interface Setup");
+    nav->setCurrentRow(3);
+    CHECK(w.windowTitle() == "Automatic Wheel Mounting - Model Setup");
+    nav->setCurrentRow(4);
+    CHECK(w.windowTitle() == "Automatic Wheel Mounting - App Setup");
     nav->setCurrentRow(0);
     CHECK(w.windowTitle() == "Automatic Wheel Mounting - Live View");
 
@@ -390,19 +392,34 @@ int main(int argc, char** argv) {
     CHECK(!cap.isScanning() && !grab->isEnabled() && !scan->isEnabled());
   }
 
-  // ---- Detail page has Properties and Capture tabs ----
+  // ---- Detail page has Properties, Capture and (only if the sensor needs it) Calibration tabs ----
   {
     wm::SensorManager dm;
     wm::SensorDetailPage page(dm);
-    page.showSensor(dm.add("sim_lidar", "LiDAR_1").sensor);
+    page.showSensor(dm.add("sim_ensenso", "Ensenso_1").sensor);
     auto* t = page.findChild<QTabWidget*>();
     CHECK(t->count() == 3 && t->tabText(0) == "Properties" && t->tabText(1) == "Capture" && t->tabText(2) == "Calibration");
-    CHECK(!t->isTabVisible(2));                       // a LiDAR needs no hand-eye calibration
-    wm::SensorDetailPage page2(dm);
-    page2.showSensor(dm.add("sim_ensenso", "Ensenso_1").sensor);
-    CHECK(page2.findChild<QTabWidget*>()->isTabVisible(2));   // an Ensenso on the robot does
-    page.showSensor(dm.find("LiDAR_1"));
+    CHECK(t->isTabVisible(2));                         // an Ensenso on the robot needs hand-eye calibration
+
+    // a sensor that is not mounted on the robot (stand-in type for the test) has no Calibration tab
+    struct FixedSensor : wm::ISensor {
+      std::string id() const override { return "fixed"; }
+      std::string displayName() const override { return "Fixed"; }
+      std::string description() const override { return ""; }
+      std::string namePrefix() const override { return "Fixed"; }
+      std::string serialPrefix() const override { return "FIX"; }
+      bool connect() override { on_ = true; return true; }
+      void disconnect() override { on_ = false; }
+      bool isConnected() const override { return on_; }
+      wm::CloudPtr grabCloud() override { return nullptr; }
+      bool on_ = false;
+    };
+    auto fixed = std::make_shared<FixedSensor>();
+    fixed->setName("Fixed_1");
+    page.showSensor(fixed);
     CHECK(!t->isTabVisible(2));
+    page.showSensor(dm.find("Ensenso_1"));
+    CHECK(t->isTabVisible(2));
   }
 
   // ---- Communication Interface tab ----
@@ -473,17 +490,17 @@ int main(int argc, char** argv) {
       // connect / disconnect
       auto* toggle = page->findChild<QPushButton*>("toggleConnectionButton");
       CHECK(toggle->text() == "Connect" && !im.find("Main PLC")->isConnected() && port->isEnabled());
-      auto dotImage = [&] {   // tile picture (includes the status dot)
+      auto dotImage = [&] {   // colour of the dot in front of "Connected" on the tile
         for (auto* t : ctab.findChildren<wm::ItemTile*>())
-          for (auto* l : t->findChildren<QLabel*>()) if (!l->pixmap().isNull()) return l->pixmap().toImage();
-        return QImage();
+          if (auto* d = t->findChild<QLabel*>("statusDot")) return d->property("dotColor").value<QColor>();
+        return QColor();
       };
-      const QImage before = dotImage();
+      const QColor before = dotImage();
       toggle->click();
       CHECK(im.find("Main PLC")->isConnected() && toggle->text() == "Disconnect");
       CHECK(!port->isEnabled());                         // port locked while connected
       QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-      CHECK(dotImage() != before);                       // tile status dot changed
+      CHECK(dotImage() != before && dotImage() == wm::connectionColor(true));   // tile status dot turned green
       toggle->click();
       CHECK(!im.find("Main PLC")->isConnected() && toggle->text() == "Connect" && port->isEnabled());
       QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -516,11 +533,11 @@ int main(int argc, char** argv) {
       for (auto* b : page->findChildren<QPushButton*>()) if (b->text().contains("Back")) b->click();
     }
 
-    // each tile shows only the name; trash deletes after confirmation
+    // each tile shows the name and "Connected" with a dot; trash deletes after confirmation
     auto* tile = ctab.findChild<wm::ItemTile*>();
     QStringList texts;
     for (auto* l : tile->findChildren<QLabel*>()) if (!l->text().isEmpty()) texts << l->text();
-    CHECK(texts.size() == 1);
+    CHECK(texts.size() == 2 && texts[1] == "Connected");
 
     auto answer = [](QMessageBox::StandardButton b) {
       QTimer::singleShot(0, [b] {
@@ -537,17 +554,15 @@ int main(int argc, char** argv) {
 
   // ---- Sensor pictures ----
   CHECK(!wm::sensorImage("sim_ensenso", 64).isNull());
-  CHECK(!wm::sensorImage("sim_lidar", 64).isNull());
   CHECK(!wm::interfaceImage("kuka", 64).isNull() && !wm::interfaceImage("abb", 64).isNull() && !wm::interfaceImage("plc64", 64).isNull());
   CHECK(wm::interfaceImage("kuka", 64).toImage() != wm::interfaceImage("abb", 64).toImage());
-  CHECK(wm::sensorImage("sim_ensenso", 64).toImage() != wm::sensorImage("sim_lidar", 64).toImage());
   CHECK(types->item(0)->icon().isNull() == false);  // dialog shows a picture per type
 
   // ---- Renaming a sensor ----
   {
     wm::SensorManager rm;
     auto r1 = rm.add("sim_ensenso", "Ensenso_1").sensor;
-    auto r2 = rm.add("sim_lidar", "LiDAR_1").sensor;
+    auto r2 = rm.add("sim_ensenso", "Ensenso_2").sensor;
     r2->connect();
     r1->connect();
 
@@ -555,10 +570,10 @@ int main(int argc, char** argv) {
     wm::LiveViewTab lv(rm);
     auto* lvCombo = lv.findChild<QComboBox*>();
     lv.refresh();
-    lvCombo->setCurrentIndex(lvCombo->findText("LiDAR_1"));
-    rm.rename(r2, "Roof Lidar");
+    lvCombo->setCurrentIndex(lvCombo->findText("Ensenso_2"));
+    rm.rename(r2, "Roof Camera");
     lv.refresh();
-    CHECK(lvCombo->currentText() == "Roof Lidar" && lvCombo->count() == 2);
+    CHECK(lvCombo->currentText() == "Roof Camera" && lvCombo->count() == 2);
 
     // Detail page: validated, editable name
     wm::SensorDetailPage page(rm);
@@ -570,7 +585,7 @@ int main(int argc, char** argv) {
     CHECK(edit->text() == "Ensenso_1" && err->text().isEmpty());
     auto typeName = [&](const QString& t) { edit->setText(t); emit edit->textEdited(t); };
 
-    typeName("roof LIDAR");                          // taken (case-insensitive)
+    typeName("roof CAMERA");                          // taken (case-insensitive)
     CHECK(!err->text().isEmpty());
     emit edit->editingFinished();
     CHECK(edit->text() == "Ensenso_1" && err->text().isEmpty() && renames == 0);   // reverted
@@ -613,11 +628,11 @@ int main(int argc, char** argv) {
   CHECK(pages->currentIndex() == 0);
   CHECK(tiles->count() == 1 && table->rowCount() == 1);
 
-  // a tile shows only the sensor name
+  // a tile shows the sensor name, then "Connected" and "Calibrated" (each with a coloured dot)
   auto* tile = tab.findChild<wm::ItemTile*>();
   QStringList texts;
   for (auto* l : tile->findChildren<QLabel*>()) if (!l->text().isEmpty()) texts << l->text();
-  CHECK(texts == QStringList{"Ensenso_1"});
+  CHECK(texts == QStringList({"Ensenso_1", "Connected", "Calibrated"}));
 
   auto backToOverview = [&] {
     for (auto* b : tab.findChildren<QPushButton*>())
@@ -632,6 +647,46 @@ int main(int argc, char** argv) {
   emit table->cellClicked(0, 0);                     // list view rows open it too
   CHECK(pages->currentIndex() == 1);
 
+  // calibration status: red / yellow / green, shown as a dot and in the list view
+  {
+    using wm::CalibrationLevel;
+    CHECK(wm::calibrationColor(CalibrationLevel::None) != wm::calibrationColor(CalibrationLevel::IntrinsicOnly));
+    CHECK(wm::calibrationColor(CalibrationLevel::IntrinsicOnly) != wm::calibrationColor(CalibrationLevel::Full));
+    CHECK(wm::calibrationColor(CalibrationLevel::None) == QColor(220, 53, 69));
+    CHECK(wm::calibrationColor(CalibrationLevel::IntrinsicOnly) == QColor(241, 196, 15));
+    CHECK(wm::calibrationColor(CalibrationLevel::Full) == QColor(46, 204, 113));
+    CHECK(wm::connectionColor(true) == QColor(46, 204, 113) && wm::connectionColor(false) == QColor(220, 53, 69));
+
+    // tile: two lines below the name, "Connected" and "Calibrated", each with a dot in the state's colour
+    auto statusLines = [&](wm::ItemTile* tile) {
+      QList<QPair<QString, QColor>> out;
+      for (auto* line : tile->findChildren<QWidget*>("statusLine"))
+        out.append({line->findChild<QLabel*>("statusText")->text(), line->findChild<QLabel*>("statusDot")->property("dotColor").value<QColor>()});
+      return out;
+    };
+    auto* ensTile = tab.findChild<wm::ItemTile*>();
+    auto lines = statusLines(ensTile);
+    CHECK(lines.size() == 2 && lines[0].first == "Connected" && lines[1].first == "Calibrated");
+    CHECK(lines[0].second == wm::connectionColor(false) && lines[1].second == wm::calibrationColor(CalibrationLevel::None));
+
+    auto ens = tm.find("Ensenso_1");
+    CHECK(table->item(0, 4)->text() == "Not calibrated");
+    ens->setCalibrationJson(R"({"camera":{}})");
+    emit table->cellClicked(0, 0); backToOverview();   // going back to the overview refreshes it
+    CHECK(table->item(0, 4)->text() == "Only intrinsic calibrated");
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    CHECK(statusLines(tab.findChild<wm::ItemTile*>())[1].second == QColor(241, 196, 15));
+    ens->setCalibrationJson(R"({"camera":{},"handEye":{}})");
+    emit table->cellClicked(0, 0); backToOverview();   // going back to the overview refreshes it
+    CHECK(table->item(0, 4)->text() == "Fully calibrated");
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    CHECK(statusLines(tab.findChild<wm::ItemTile*>())[1].second == QColor(46, 204, 113));
+    ens->setCalibrationJson("");
+    emit table->cellClicked(0, 0); backToOverview();   // going back to the overview refreshes it
+    CHECK(table->item(0, 4)->text() == "Not calibrated");
+  }
+  emit table->cellClicked(0, 0);                     // open the detail page again
+
   // connecting in the detail page updates the overview status
   tab.findChild<QPushButton*>("toggleConnectionButton")->click();
   CHECK(tm.find("Ensenso_1")->isConnected());
@@ -645,6 +700,8 @@ int main(int argc, char** argv) {
     });
   };
   auto victim = tm.find("Ensenso_1");
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);   // old tiles are gone
+  tile = tab.findChild<wm::ItemTile*>();
   answer(QMessageBox::No);
   tile->findChild<QToolButton*>("deleteButton")->click();
   CHECK(tm.sensors().size() == 1 && victim->isConnected());
@@ -654,16 +711,16 @@ int main(int argc, char** argv) {
   CHECK(pages->currentIndex() == 0 && tiles->count() == 0 && table->rowCount() == 0);
 
   // list view has a trash button per row, too
-  tm.add("sim_lidar", "LiDAR_1");
+  tm.add("sim_ensenso", "Ensenso_1");
   wm::SensorTab tab2(tm);
   auto* table2 = tab2.findChild<QTableWidget*>();
   answer(QMessageBox::Yes);
-  table2->cellWidget(0, 4)->findChild<QToolButton*>("deleteButton");  // may be the widget itself
-  auto* rowTrash = qobject_cast<QToolButton*>(table2->cellWidget(0, 4));
+    auto* rowTrash = qobject_cast<QToolButton*>(table2->cellWidget(0, 5));
   CHECK(rowTrash != nullptr);
   rowTrash->click();
   CHECK(tm.sensors().empty() && table2->rowCount() == 0);
 
+  failures += modelAppGuiTests();
   std::printf("%s\n", failures ? "GUI TESTS FAILED" : "GUI TESTS PASSED");
   return failures ? 1 : 0;
 }

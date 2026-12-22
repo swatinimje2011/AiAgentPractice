@@ -5,8 +5,10 @@
 #include <QStatusBar>
 #include <QStackedWidget>
 
+#include "GUI/AppTab.h"
 #include "GUI/CommunicationTab.h"
 #include "GUI/LiveViewTab.h"
+#include "GUI/ModelTab.h"
 #include "GUI/SensorTab.h"
 
 namespace wm {
@@ -14,7 +16,7 @@ namespace wm {
 MainWindow::MainWindow(const QString& configDir, QWidget* parent)
     : QMainWindow(parent),
       store_(configDir.toStdString()),
-      binding_(store_, manager_, commManager_) {
+      binding_(store_, manager_, commManager_, modelManager_, appManager_) {
 
   // Restore before the tabs are built, so they show the saved sensors and interfaces right away.
   const auto problems = binding_.restore();
@@ -22,15 +24,19 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   sensorTab_ = new SensorTab(manager_);
   liveTab_ = new LiveViewTab(manager_);
   commTab_ = new CommunicationTab(commManager_);
+  modelTab_ = new ModelTab(modelManager_, manager_, appManager_);
+  appTab_ = new AppTab(appManager_, modelManager_, manager_, commManager_);
 
   pages_ = new QStackedWidget;
   pages_->addWidget(liveTab_);
   pages_->addWidget(sensorTab_);
   pages_->addWidget(commTab_);
+  pages_->addWidget(modelTab_);
+  pages_->addWidget(appTab_);
 
   nav_ = new QListWidget;
   nav_->setObjectName("navigation");
-  nav_->addItems({"Live View", "Sensor", "Communication Interface"});
+  nav_->addItems({"Live View", "Sensor", "Communication Interface", "Model", "App"});
   nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   nav_->setMinimumWidth(80);
   nav_->setStyleSheet("QListWidget { font-size: 15px; } QListWidget::item { padding: 14px 10px; }");
@@ -51,10 +57,18 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   connect(sensorTab_, &SensorTab::sensorsChanged, liveTab_, &LiveViewTab::refresh);
   connect(sensorTab_, &SensorTab::sensorsChanged, this, &MainWindow::persist);
   connect(commTab_, &CommunicationTab::interfacesChanged, this, &MainWindow::persist);
+
+  // Models and Apps refer to sensors / interfaces / models: keep them in step.
+  connect(sensorTab_, &SensorTab::sensorsChanged, modelTab_, &ModelTab::refresh);          // sensor names in the model list
+  connect(sensorTab_, &SensorTab::sensorsChanged, appTab_, &AppTab::onSensorsChanged);     // renamed / removed sensors
+  connect(commTab_, &CommunicationTab::interfacesChanged, appTab_, &AppTab::onInterfacesChanged);
+  connect(modelTab_, &ModelTab::modelsChanged, this, &MainWindow::persist);
+  connect(modelTab_, &ModelTab::modelsChanged, appTab_, &AppTab::refresh);                  // a model was removed / discarded
+  connect(appTab_, &AppTab::appsChanged, this, &MainWindow::persist);
   connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) {
     pages_->setCurrentIndex(row);
     // Window headline follows the selected page.
-    static const char* const kTitles[] = {"Live View", "Sensor Setup", "Communication Interface Setup"};
+    static const char* const kTitles[] = {"Live View", "Sensor Setup", "Communication Interface Setup", "Model Setup", "App Setup"};
     setWindowTitle(QString("Automatic Wheel Mounting - ") + kTitles[row]);
     liveTab_->setActive(pages_->widget(row) == liveTab_);  // stream only while visible
   });

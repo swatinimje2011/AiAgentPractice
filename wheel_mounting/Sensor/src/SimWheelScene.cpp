@@ -4,6 +4,15 @@
 
 namespace wm {
 
+void SimWheelScene::apply(const WheelSpec& s) {
+  constexpr double kInch = 0.0254;
+  boltCount = s.boltCount;
+  boltCircleRadius = s.boltCirclePcdMm / 2000.0;
+  boltHoleRadius = s.boltHoleDiameterMm / 2000.0;
+  boreRadius = s.centreBoreMm / 2000.0;
+  tyreRadius = s.rimDiameterInch * kInch / 2.0 + 0.10;   // rim + about 10 cm of tyre side wall
+}
+
 std::optional<SimWheelScene::Hit> SimWheelScene::raycast(const Eigen::Vector3d& dir) const {
   if (dir.z() <= 1e-6) return std::nullopt;
 

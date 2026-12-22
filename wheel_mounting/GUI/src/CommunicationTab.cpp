@@ -12,7 +12,7 @@
 #include "GUI/AddItemDialog.h"
 #include "GUI/CommunicationDetailPage.h"
 #include "GUI/InterfaceImages.h"
-#include "GUI/SensorImages.h"  // withStatusDot
+#include "GUI/SensorImages.h"  // connectionColor
 #include "GUI/ItemTile.h"
 
 namespace wm {
@@ -24,7 +24,7 @@ CommunicationTab::CommunicationTab(CommInterfaceManager& manager, QWidget* paren
 
   tiles_ = new QListWidget;
   tiles_->setViewMode(QListView::IconMode);
-  tiles_->setGridSize(QSize(190, 170));
+  tiles_->setGridSize(QSize(190, 185));
   tiles_->setResizeMode(QListView::Adjust);
   tiles_->setMovement(QListView::Static);
   tiles_->setSpacing(8);
@@ -100,9 +100,10 @@ void CommunicationTab::refresh() {
   for (const auto& i : manager_.interfaces()) {
     const QString name = QString::fromStdString(i->name());
     auto* item = new QListWidgetItem;
-    item->setSizeHint(QSize(180, 160));
+    item->setSizeHint(QSize(180, 175));
     tiles_->addItem(item);
-    auto* tile = new ItemTile(name, withStatusDot(interfaceImage(QString::fromStdString(i->id()), 96), i->isConnected()));
+    auto* tile = new ItemTile(name, interfaceImage(QString::fromStdString(i->id()), 96));
+    tile->addStatus("Connected", connectionColor(i->isConnected()), i->isConnected() ? "Connected" : "Disconnected");
     tile->setToolTip(QString::fromStdString(i->displayName()));
     tiles_->setItemWidget(item, tile);
     connect(tile, &ItemTile::clicked, this, [this, name] { showDetail(name); });

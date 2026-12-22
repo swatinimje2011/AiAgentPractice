@@ -40,9 +40,37 @@ ItemTile::ItemTile(const QString& name, const QPixmap& picture, QWidget* parent)
   row->addWidget(trash);
   row->addStretch(1);
 
+  statusLayout_ = new QVBoxLayout;
+  statusLayout_->setSpacing(2);
+
   auto* lay = new QVBoxLayout(this);
   lay->addWidget(pic);
   lay->addLayout(row);
+  auto* statusBlock = new QHBoxLayout;   // the lines are left-aligned with each other, the block is centred
+  statusBlock->addStretch(1);
+  statusBlock->addLayout(statusLayout_);
+  statusBlock->addStretch(1);
+  lay->addLayout(statusBlock);
+  lay->addStretch(1);
+}
+
+void ItemTile::addStatus(const QString& text, const QColor& color, const QString& tooltip) {
+  auto* line = new QWidget;
+  line->setAttribute(Qt::WA_TransparentForMouseEvents);
+  line->setObjectName("statusLine");
+  line->setToolTip(tooltip);
+  auto* dot = new QLabel;
+  dot->setObjectName("statusDot");
+  dot->setPixmap(dotPixmap(color, 12));
+  dot->setProperty("dotColor", color);
+  auto* label = new QLabel(text);
+  label->setObjectName("statusText");
+  auto* h = new QHBoxLayout(line);
+  h->setContentsMargins(0, 0, 0, 0);
+  h->setSpacing(6);
+  h->addWidget(dot);
+  h->addWidget(label);
+  statusLayout_->addWidget(line, 0, Qt::AlignLeft);
 }
 
 void ItemTile::mouseReleaseEvent(QMouseEvent* e) {

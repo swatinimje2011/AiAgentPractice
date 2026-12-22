@@ -17,15 +17,16 @@ int main() {
   CHECK(b.ok());
   CHECK(b.sensor->serialNumber() == "ENS-000002");     // unique per type
 
-  auto c = m.add("sim_lidar", "Roof Lidar");
+  auto c = m.add("sim_ensenso", "Roof Camera");
   CHECK(c.ok());
-  CHECK(c.sensor->serialNumber() == "LDR-000001");
+  CHECK(c.sensor->serialNumber() == "ENS-000003");
 
-  CHECK(!m.add("sim_lidar", "Front Camera").ok());     // duplicate name, different type
-  CHECK(!m.add("sim_lidar", "front camera").ok());     // case-insensitive
-  CHECK(!m.add("sim_lidar", "   ").ok());              // empty
-  CHECK(!m.add("sim_lidar", std::string(41, 'x')).ok());
+  CHECK(!m.add("sim_ensenso", "Front Camera").ok());   // duplicate name
+  CHECK(!m.add("sim_ensenso", "front camera").ok());   // case-insensitive
+  CHECK(!m.add("sim_ensenso", "   ").ok());            // empty
+  CHECK(!m.add("sim_ensenso", std::string(41, 'x')).ok());
   CHECK(!m.add("no_such_type", "X").ok());
+  CHECK(!m.add("sim_lidar", "Roof Lidar").ok());       // the LiDAR no longer exists
   CHECK(m.sensors().size() == 3);                      // failed adds leave no trace
   CHECK(m.find("rear camera") == b.sensor);
 
@@ -34,7 +35,7 @@ int main() {
   CHECK(m.rename(b.sensor, "rear camera").empty() && b.sensor->name() == "rear camera");  // case only
   CHECK(m.rename(b.sensor, "  Back Camera ").empty() && b.sensor->name() == "Back Camera");
   CHECK(m.find("Rear Camera") == nullptr && m.find("back camera") == b.sensor);
-  CHECK(!m.rename(b.sensor, "ROOF lidar").empty() && b.sensor->name() == "Back Camera");  // taken
+  CHECK(!m.rename(b.sensor, "ROOF camera").empty() && b.sensor->name() == "Back Camera");  // taken
   CHECK(!m.rename(b.sensor, "").empty() && !m.rename(b.sensor, std::string(41, 'x')).empty());
   CHECK(!m.rename(nullptr, "X").empty());
   CHECK(b.sensor->serialNumber() == "ENS-000002");                        // serial never changes
@@ -50,12 +51,12 @@ int main() {
 
   // Removing
   c.sensor->connect();
-  CHECK(m.remove("roof lidar"));                      // case-insensitive, like find()
+  CHECK(m.remove("roof camera"));                     // case-insensitive, like find()
   CHECK(!c.sensor->isConnected());                    // disconnected on removal
-  CHECK(m.find("Roof Lidar") == nullptr && m.sensors().size() == 2);
-  CHECK(!m.remove("Roof Lidar"));                     // already gone
-  CHECK(m.validateName("Roof Lidar").empty());        // name is free again
-  CHECK(m.add("sim_lidar", "Roof Lidar").sensor->serialNumber() == "LDR-000002");  // serial not reused
+  CHECK(m.find("Roof Camera") == nullptr && m.sensors().size() == 2);
+  CHECK(!m.remove("Roof Camera"));                    // already gone
+  CHECK(m.validateName("Roof Camera").empty());       // name is free again
+  CHECK(m.add("sim_ensenso", "Roof Camera").sensor->serialNumber() == "ENS-000004");  // serial not reused
 
   // Restoring saved sensors keeps their serials and never reuses a number afterwards
   {
@@ -67,13 +68,13 @@ int main() {
     CHECK(r.add("sim_ensenso", "Fresh").sensor->serialNumber() == "ENS-000008");  // continues after the highest
     r.setSerialCounters({{"ENS", 20}, {"LDR", 5}});                              // saved counters (a deleted sensor had #20)
     CHECK(r.add("sim_ensenso", "After 20").sensor->serialNumber() == "ENS-000021");
-    CHECK(r.add("sim_lidar", "L").sensor->serialNumber() == "LDR-000006");
+    CHECK(r.serialCounters().count("LDR") == 0);                                 // counter of a removed sensor type is dropped
     r.setSerialCounters({{"ENS", 3}});                                           // never lowers a counter
     CHECK(r.serialCounters().at("ENS") == 21);
   }
 
   // Calibration support / stored result
-  CHECK(a.sensor->supportsCalibration() && !c.sensor->supportsCalibration());   // Ensenso yes, LiDAR no
+  CHECK(a.sensor->supportsCalibration());                                       // the Ensenso sits on the robot
   CHECK(a.sensor->calibrationJson().empty());
   a.sensor->setCalibrationJson("{\"x\":1}");
   CHECK(a.sensor->calibrationJson() == "{\"x\":1}");
@@ -81,11 +82,9 @@ int main() {
   // Suggested names
   wm::SensorManager n;
   CHECK(n.suggestName("sim_ensenso") == "Ensenso_1");
-  CHECK(n.suggestName("sim_lidar") == "LiDAR_1");
   n.add("sim_ensenso", "Ensenso_1");
   CHECK(n.suggestName("sim_ensenso") == "Ensenso_2");
-  CHECK(n.suggestName("sim_lidar") == "LiDAR_1");        // independent per type
-  n.add("sim_lidar", "ensenso_2");                        // manual name takes the slot
+  n.add("sim_ensenso", "ensenso_2");                      // manual name takes the slot
   CHECK(n.suggestName("sim_ensenso") == "Ensenso_3");
 
   std::printf("%s\n", failures ? "MANAGER TESTS FAILED" : "MANAGER TESTS PASSED");

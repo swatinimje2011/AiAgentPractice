@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <set>
 
 #include "Sensor/SensorFactory.h"
 
@@ -101,7 +102,10 @@ SensorManager::AddResult SensorManager::restore(const std::string& typeId, const
 }
 
 void SensorManager::setSerialCounters(const std::map<std::string, int>& counters) {
-  for (const auto& [prefix, value] : counters) serialCounters_[prefix] = std::max(serialCounters_[prefix], value);
+  std::set<std::string> known;  // serial prefixes of the sensor types that exist
+  for (const auto& e : SensorFactory::instance().available()) known.insert(e.serialPrefix);
+  for (const auto& [prefix, value] : counters)
+    if (known.count(prefix)) serialCounters_[prefix] = std::max(serialCounters_[prefix], value);
 }
 
 }  // namespace wm

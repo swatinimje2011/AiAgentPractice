@@ -6,6 +6,13 @@
 
 namespace wm {
 
+/// How far a sensor is calibrated.
+enum class CalibrationLevel {
+  None,           ///< nothing stored
+  IntrinsicOnly,  ///< camera (intrinsic + stereo) calibration done, hand-eye missing
+  Full            ///< camera and hand-eye calibration done
+};
+
 /// Small image type so OpenCV does not leak into other modules.
 struct RgbImage {
   int width = 0, height = 0;
@@ -90,6 +97,8 @@ class CalibrationSession {
 
   // ---- persistence of the results (captured views are not stored) ----
   std::string toJson() const;
+  /// Calibration level of a stored result (the text from toJson()); None for empty/invalid text.
+  static CalibrationLevel levelOf(const std::string& json);
   bool loadJson(const std::string& json);  ///< false if the text is not a valid result; session unchanged then
 
  private:

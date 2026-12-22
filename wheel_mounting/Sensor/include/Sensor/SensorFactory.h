@@ -13,7 +13,7 @@ namespace wm {
 class SensorFactory {
  public:
   struct Entry {
-    std::string id, displayName, description, namePrefix;
+    std::string id, displayName, description, namePrefix, serialPrefix;
   };
 
   static SensorFactory& instance();

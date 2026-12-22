@@ -39,30 +39,6 @@ void drawEnsensoStyleCamera(QPainter& p) {
   lens({50, 51}, 6.5, QColor(140, 60, 50));  // pattern projector
 }
 
-void drawLidar(QPainter& p) {
-  p.setPen(Qt::NoPen);
-  // base plate
-  p.setBrush(QColor(70, 74, 82));
-  p.drawRoundedRect(QRectF(24, 82, 52, 8), 3, 3);
-  // cylindrical body
-  QLinearGradient body(26, 0, 74, 0);
-  body.setColorAt(0, QColor(50, 54, 62));
-  body.setColorAt(0.35, QColor(135, 140, 150));
-  body.setColorAt(1, QColor(45, 49, 57));
-  p.setBrush(body);
-  p.drawRoundedRect(QRectF(26, 20, 48, 64), 8, 8);
-  // optical window band
-  p.setBrush(QColor(22, 25, 32));
-  p.drawRect(QRectF(26, 38, 48, 26));
-  p.setBrush(QColor(255, 255, 255, 40));
-  p.drawRect(QRectF(26, 40, 48, 3));
-  p.setBrush(QColor(240, 140, 30));  // accent ring
-  p.drawRect(QRectF(26, 34, 48, 3));
-  // top cap
-  p.setBrush(QColor(95, 99, 108));
-  p.drawEllipse(QRectF(26, 12, 48, 16));
-}
-
 }  // namespace
 
 QPixmap sensorImage(const QString& typeId, int size) {
@@ -74,20 +50,39 @@ QPixmap sensorImage(const QString& typeId, int size) {
   QPainter p(&pm);
   p.setRenderHint(QPainter::Antialiasing);
   p.scale(size / 100.0, size / 100.0);
-  if (typeId == "sim_lidar") drawLidar(p);
-  else drawEnsensoStyleCamera(p);  // default look: stereo camera
+  drawEnsensoStyleCamera(p);  // every sensor type is a stereo camera for now
   return pm;
 }
 
-QPixmap withStatusDot(const QPixmap& base, bool connected) {
-  QPixmap pm = base;
+QColor connectionColor(bool connected) { return connected ? QColor(46, 204, 113) : QColor(220, 53, 69); }
+
+QPixmap dotPixmap(const QColor& color, int diameter) {
+  const qreal dpr = 2;   // crisp on high-dpi screens
+  QPixmap pm(QSize(diameter, diameter) * dpr);
+  pm.setDevicePixelRatio(dpr);
+  pm.fill(Qt::transparent);
   QPainter p(&pm);
   p.setRenderHint(QPainter::Antialiasing);
-  const double d = pm.width() * 0.24;
-  p.setPen(QPen(Qt::white, std::max(1.5, pm.width() * 0.02)));
-  p.setBrush(connected ? QColor(46, 204, 113) : QColor(220, 53, 69));
-  p.drawEllipse(QRectF(pm.width() - d - 2, 2, d, d));
+  p.setPen(Qt::NoPen);
+  p.setBrush(color);
+  p.drawEllipse(QRectF(0.5, 0.5, diameter - 1, diameter - 1));
   return pm;
+}
+
+QColor calibrationColor(CalibrationLevel level) {
+  switch (level) {
+    case CalibrationLevel::Full: return QColor(46, 204, 113);
+    case CalibrationLevel::IntrinsicOnly: return QColor(241, 196, 15);
+    default: return QColor(220, 53, 69);
+  }
+}
+
+QString calibrationText(CalibrationLevel level) {
+  switch (level) {
+    case CalibrationLevel::Full: return "Fully calibrated";
+    case CalibrationLevel::IntrinsicOnly: return "Only intrinsic calibrated";
+    default: return "Not calibrated";
+  }
 }
 
 QIcon trashIcon() {

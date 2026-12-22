@@ -8,7 +8,7 @@ int main() {
   auto& f = wm::SensorFactory::instance();
   const auto list = f.available();
   std::printf("Registered sensors: %zu\n", list.size());
-  if (list.size() < 2) { std::puts("FAIL: need >= 2 sensors"); ++failures; }
+  if (list.size() != 1 || list[0].id != "sim_ensenso") { std::puts("FAIL: expected exactly the Ensenso"); ++failures; }
 
   for (const auto& e : list) {
     std::printf("\n== %s (%s)\n   %s\n", e.displayName.c_str(), e.id.c_str(), e.description.c_str());
@@ -33,6 +33,19 @@ int main() {
     // Noise should change between frames, point count should stay similar.
     auto c2 = s->grabCloud();
     if (!c2 || c2->empty()) { std::puts("   FAIL: second frame"); ++failures; }
+    // The wheel under test changes what the simulated sensor sees: a bigger centre bore and bigger bolt holes let
+    // more of the car body (further away) show through.
+    auto farPoints = [&](const wm::WheelSpec& w) {
+      s->setWheelUnderTest(w);
+      auto cl = s->grabCloud();
+      size_t n = 0;
+      if (cl) for (const auto& p : *cl) if (p.z > 0.9f) ++n;
+      return n;
+    };
+    wm::WheelSpec small, big;
+    small.centreBoreMm = 60;  small.boltHoleDiameterMm = 12;
+    big.centreBoreMm = 110;   big.boltHoleDiameterMm = 20;
+    if (farPoints(big) <= farPoints(small)) { std::puts("   FAIL: wheel data has no effect on the cloud"); ++failures; }
     s->disconnect();
     if (s->grabCloud()) { std::puts("   FAIL: grab after disconnect"); ++failures; }
     std::puts("   ok");

@@ -18,14 +18,14 @@ int main() {
 
   // Nothing exists yet: no folder, loads are empty and not an error.
   CHECK(!fs::exists(dir));
-  CHECK(!store.loadSensors() && !store.loadInterfaces() && !store.loadApp());
+  CHECK(!store.loadSensors() && !store.loadInterfaces() && !store.loadApp() && !store.loadModels() && !store.loadApplications());
   CHECK(store.lastError().empty());
 
   // First save creates the folder and the file.
   wm::SensorConfig sc;
   sc.sensors = {{"sim_ensenso", "Front Camera", "ENS-000001", R"({"handEye":{"poses":12}})"},
-                {"sim_lidar", "Roof Lidar", "LDR-000004", ""}};
-  sc.serialCounters = {{"ENS", 3}, {"LDR", 4}};
+                {"sim_ensenso", "Roof Camera", "ENS-000004", ""}};
+  sc.serialCounters = {{"ENS", 4}};
   CHECK(store.saveSensors(sc));
   CHECK(fs::exists(dir / "Sensor.json"));
   CHECK(!fs::exists(dir / "Sensor.json.tmp"));                 // temp file is gone
@@ -33,11 +33,11 @@ int main() {
   auto rs = store.loadSensors();
   CHECK(rs && rs->sensors.size() == 2);
   CHECK(rs && rs->sensors[0].type == "sim_ensenso" && rs->sensors[0].name == "Front Camera" && rs->sensors[0].serial == "ENS-000001");
-  CHECK(rs && rs->sensors[1].serial == "LDR-000004");
+  CHECK(rs && rs->sensors[1].serial == "ENS-000004");
   CHECK(rs && rs->sensors[0].calibration == R"({"handEye":{"poses":12}})");   // calibration comes back
   CHECK(rs && rs->sensors[1].calibration.empty());                             // none stays none
   CHECK(slurp(dir / "Sensor.json").find("\"calibration\": {") != std::string::npos);  // stored as an object, not a string
-  CHECK(rs && rs->serialCounters.at("ENS") == 3 && rs->serialCounters.at("LDR") == 4);
+  CHECK(rs && rs->serialCounters.at("ENS") == 4);
 
   CHECK(store.saveInterfaces({{"kuka", "KUKA_1", 54600}, {"plc64", "Main PLC", 1234}}));
   CHECK(fs::exists(dir / "CommunicationInterface.json"));
@@ -48,6 +48,42 @@ int main() {
   CHECK(fs::exists(dir / "App.json"));
   auto ra = store.loadApp();
   CHECK(ra && ra->version == 1 && ra->appName == "WheelMounting");
+
+  // Models: wheel data, sensor, capture info; clouds live in Models/ (not in the JSON).
+  {
+    wm::ModelConfig mc;
+    wm::ModelRecord m;
+    m.id = "MDL-0001"; m.name = "Wheel_FrontLeft";
+    m.rimDiameterInch = 17; m.rimWidthInch = 7.5; m.boltCount = 5; m.boltCirclePcdMm = 112; m.boltHoleDiameterMm = 17;
+    m.centreBoreMm = 66.5; m.offsetEtMm = 40;
+    m.sensorName = "Front Camera"; m.sensorSerial = "ENS-000001"; m.capturedAt = "2026-12-22 10:00:00"; m.pointCount = 81234;
+    wm::ModelRecord n = m;
+    n.id = "MDL-0003"; n.name = "Wheel_Rear"; n.sensorName.clear(); n.sensorSerial.clear(); n.capturedAt.clear(); n.pointCount = 0;
+    mc.models = {m, n};
+    mc.idCounter = 3;
+    CHECK(store.saveModels(mc));
+    CHECK(fs::exists(dir / "Model.json") && store.modelsDir() == dir / "Models");
+    auto rm = store.loadModels();
+    CHECK(rm && rm->models.size() == 2 && rm->idCounter == 3);
+    CHECK(rm && rm->models[0].id == "MDL-0001" && rm->models[0].name == "Wheel_FrontLeft" && rm->models[0].rimWidthInch == 7.5);
+    CHECK(rm && rm->models[0].boltCount == 5 && rm->models[0].centreBoreMm == 66.5 && rm->models[0].offsetEtMm == 40);
+    CHECK(rm && rm->models[0].sensorSerial == "ENS-000001" && rm->models[0].pointCount == 81234 && rm->models[0].capturedAt == "2026-12-22 10:00:00");
+    CHECK(rm && rm->models[1].capturedAt.empty() && rm->models[1].pointCount == 0 && rm->models[1].sensorName.empty());
+  }
+
+  // Applications
+  {
+    CHECK(store.saveApplications({{"Mount_FL", "MDL-0001", "Front Camera", "Main PLC"}, {"Empty", "", "", ""}}));
+    CHECK(fs::exists(dir / "Application.json"));
+    auto ra2 = store.loadApplications();
+    CHECK(ra2 && ra2->size() == 2 && (*ra2)[0].zeroMeasurementModelId == "MDL-0001" && (*ra2)[0].sensorName == "Front Camera" &&
+          (*ra2)[0].interfaceName == "Main PLC");
+    CHECK(ra2 && (*ra2)[1].name == "Empty" && (*ra2)[1].zeroMeasurementModelId.empty());
+    { std::ofstream(dir / "Application.json") << R"({"applications":[{"zeroMeasurementModelId":"x"}]})"; }   // name missing
+    CHECK(!store.loadApplications() && !store.lastError().empty() && fs::exists(dir / "Application.json.corrupt"));
+    { std::ofstream(dir / "Model.json") << "[1,2"; }
+    CHECK(!store.loadModels() && fs::exists(dir / "Model.json.corrupt"));
+  }
 
   // Saving again replaces the content (also an empty list).
   CHECK(store.saveSensors({}));

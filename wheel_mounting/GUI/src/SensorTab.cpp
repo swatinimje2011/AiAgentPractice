@@ -23,6 +23,9 @@ namespace wm {
 
 namespace {
 QString statusText(const ISensor& s) { return s.isConnected() ? "Connected" : "Disconnected"; }
+
+CalibrationLevel levelOf(const ISensor& s) { return CalibrationSession::levelOf(s.calibrationJson()); }
+
 }  // namespace
 
 SensorTab::SensorTab(SensorManager& manager, QWidget* parent) : QWidget(parent), manager_(manager) {
@@ -46,17 +49,17 @@ SensorTab::SensorTab(SensorManager& manager, QWidget* parent) : QWidget(parent),
 
   tiles_ = new QListWidget;
   tiles_->setViewMode(QListView::IconMode);
-  tiles_->setGridSize(QSize(190, 170));
+  tiles_->setGridSize(QSize(190, 205));
   tiles_->setSelectionMode(QAbstractItemView::NoSelection);
   tiles_->setResizeMode(QListView::Adjust);
   tiles_->setMovement(QListView::Static);
   tiles_->setSpacing(8);
   tiles_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
-  table_ = new QTableWidget(0, 5);
-  table_->setHorizontalHeaderLabels({"Name", "Type", "Serial number", "Status", ""});
+  table_ = new QTableWidget(0, 6);
+  table_->setHorizontalHeaderLabels({"Name", "Type", "Serial number", "Status", "Calibration", ""});
   table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-  table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+  table_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
   table_->setIconSize(QSize(40, 40));
   table_->verticalHeader()->setDefaultSectionSize(48);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -144,9 +147,11 @@ void SensorTab::refresh() {
     const QString typeId = QString::fromStdString(s->id());
 
     auto* item = new QListWidgetItem;
-    item->setSizeHint(QSize(180, 160));
+    item->setSizeHint(QSize(180, 195));
     tiles_->addItem(item);
-    auto* tile = new ItemTile(name, withStatusDot(sensorImage(typeId, 96), s->isConnected()));
+    auto* tile = new ItemTile(name, sensorImage(typeId, 96));
+    tile->addStatus("Connected", connectionColor(s->isConnected()), statusText(*s));
+    if (s->supportsCalibration()) tile->addStatus("Calibrated", calibrationColor(levelOf(*s)), calibrationText(levelOf(*s)));
     tiles_->setItemWidget(item, tile);
     connect(tile, &ItemTile::clicked, this, [this, name] { showDetail(name); });
     connect(tile, &ItemTile::deleteClicked, this, [this, name] { confirmDelete(name); });
@@ -157,13 +162,16 @@ void SensorTab::refresh() {
     const auto& s = list[i];
     const QString name = QString::fromStdString(s->name());
     auto* nameItem = new QTableWidgetItem(QString::fromStdString(s->name()));
-    nameItem->setIcon(QIcon(withStatusDot(sensorImage(QString::fromStdString(s->id()), 40), s->isConnected())));
+    nameItem->setIcon(QIcon(sensorImage(QString::fromStdString(s->id()), 40)));
     table_->setItem(i, 0, nameItem);
     table_->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(s->displayName())));
     table_->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(s->serialNumber())));
     auto* status = new QTableWidgetItem(statusText(*s));
     status->setForeground(s->isConnected() ? QColor(39, 174, 96) : QColor(220, 53, 69));
     table_->setItem(i, 3, status);
+    auto* cal = new QTableWidgetItem(s->supportsCalibration() ? calibrationText(levelOf(*s)) : QString("-"));
+    if (s->supportsCalibration()) cal->setForeground(levelOf(*s) == CalibrationLevel::IntrinsicOnly ? QColor(176, 137, 0) : calibrationColor(levelOf(*s)));
+    table_->setItem(i, 4, cal);
 
     auto* trash = new QToolButton;
     trash->setObjectName("deleteButton");
@@ -171,7 +179,7 @@ void SensorTab::refresh() {
     trash->setAutoRaise(true);
     trash->setIcon(trash_icon);
     connect(trash, &QToolButton::clicked, this, [this, name] { confirmDelete(name); });
-    table_->setCellWidget(i, 4, trash);
+    table_->setCellWidget(i, 5, trash);
   }
 }
 

@@ -1,4 +1,4 @@
-# GUI module: Qt widgets. Depends only on the public headers of Sensor, Communication and Configuration.
+# GUI module: Qt widgets. Depends only on the public headers of the other modules.
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 set(CMAKE_AUTOMOC ON)
 
@@ -21,6 +21,14 @@ add_library(GUI STATIC
   include/GUI/CaptureWidget.h
   include/GUI/CalibrationWidget.h
   include/GUI/SensorImages.h
+  include/GUI/ModelImages.h
+  include/GUI/WheelDataForm.h
+  include/GUI/AddModelDialog.h
+  include/GUI/ModelDetailPage.h
+  include/GUI/ModelTab.h
+  include/GUI/AddAppDialog.h
+  include/GUI/AppDetailPage.h
+  include/GUI/AppTab.h
   src/MainWindow.cpp
   src/SensorPanel.cpp
   src/CloudView.cpp
@@ -38,6 +46,14 @@ add_library(GUI STATIC
   src/CaptureWidget.cpp
   src/CalibrationWidget.cpp
   src/SensorImages.cpp
+  src/ModelImages.cpp
+  src/WheelDataForm.cpp
+  src/AddModelDialog.cpp
+  src/ModelDetailPage.cpp
+  src/ModelTab.cpp
+  src/AddAppDialog.cpp
+  src/AppDetailPage.cpp
+  src/AppTab.cpp
 )
 add_library(wm::GUI ALIAS GUI)
 
@@ -54,9 +70,9 @@ if(INTERFACE_PHOTOS)
     BASE ${CMAKE_CURRENT_SOURCE_DIR}/resources/interfaces FILES ${INTERFACE_PHOTOS})
 endif()
 target_include_directories(GUI PUBLIC include)
-target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration wm::Calibration)
+target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration wm::Calibration wm::Model wm::Application)
 
-add_executable(gui_tests tests/gui_tests.cpp)
+add_executable(gui_tests tests/gui_tests.cpp tests/model_app_tests.cpp)
 target_link_libraries(gui_tests PRIVATE wm::GUI)
 set_target_properties(gui_tests PROPERTIES
   SUFFIX ".out"

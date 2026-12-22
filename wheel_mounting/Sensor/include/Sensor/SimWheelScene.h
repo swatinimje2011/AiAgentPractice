@@ -2,6 +2,8 @@
 #include <Eigen/Core>
 #include <optional>
 
+#include "Sensor/WheelSpec.h"
+
 namespace wm {
 
 /// Analytic synthetic scene: a wheel hub (5 bolt holes + centre bore) inside a tyre
@@ -16,6 +18,10 @@ class SimWheelScene {
 
   /// dir must be normalised. Returns nearest hit.
   std::optional<Hit> raycast(const Eigen::Vector3d& dir) const;
+
+  /// Builds the wheel from its data: bolt pattern, bolt holes, centre bore and tyre size.
+  /// (Rim width and offset are not simulated: the scene only has the wheel face.)
+  void apply(const WheelSpec& spec);
 
   double wheelDistance = 0.80;   ///< sensor -> wheel face [m]
   double bodyDistance = 0.95;    ///< sensor -> car body behind the wheel [m]

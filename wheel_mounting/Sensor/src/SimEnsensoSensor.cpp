@@ -7,6 +7,11 @@ namespace wm {
 CloudPtr SimEnsensoSensor::grabCloud() {
   if (!connected_) return nullptr;
   const SensorParams p = params();
+  SimWheelScene scene;
+  {
+    std::lock_guard<std::mutex> l(sceneMutex_);
+    scene = scene_;
+  }
 
   auto cloud = std::make_shared<Cloud>();
   cloud->reserve(kWidth * kHeight);
@@ -18,7 +23,7 @@ CloudPtr SimEnsensoSensor::grabCloud() {
       Eigen::Vector3d d((2.0 * u / (kWidth - 1) - 1.0) * tx,
                         (2.0 * v / (kHeight - 1) - 1.0) * ty, 1.0);
       d.normalize();
-      auto hit = scene_.raycast(d);
+      auto hit = scene.raycast(d);
       if (!hit) continue;
       const double z = hit->range * d.z();
       const double sigma = kNoiseCoeff * z * z * p.noiseScale;

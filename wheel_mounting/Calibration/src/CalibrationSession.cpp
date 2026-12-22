@@ -492,6 +492,17 @@ std::string CalibrationSession::toJson() const {
   return j.dump();
 }
 
+CalibrationLevel CalibrationSession::levelOf(const std::string& text) {
+  if (text.empty()) return CalibrationLevel::None;
+  try {
+    const auto j = nlohmann::json::parse(text);
+    if (!j.contains("camera")) return CalibrationLevel::None;   // a hand-eye result alone is meaningless
+    return j.contains("handEye") ? CalibrationLevel::Full : CalibrationLevel::IntrinsicOnly;
+  } catch (const std::exception&) {
+    return CalibrationLevel::None;
+  }
+}
+
 bool CalibrationSession::loadJson(const std::string& text) {
   using nlohmann::json;
   try {
