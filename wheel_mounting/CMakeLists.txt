@@ -13,6 +13,7 @@ option(BUILD_GUI "Build GUI module and application (needs Qt6)" ON)
 add_subdirectory(Sensor)
 add_subdirectory(Communication)
 add_subdirectory(Configuration)
+add_subdirectory(Calibration)
 if(BUILD_GUI)
   add_subdirectory(GUI)
   add_subdirectory(App)   # thin executable that wires the modules together

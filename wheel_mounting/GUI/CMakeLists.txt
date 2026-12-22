@@ -19,6 +19,7 @@ add_library(GUI STATIC
   include/GUI/LiveViewTab.h
   include/GUI/ItemTile.h
   include/GUI/CaptureWidget.h
+  include/GUI/CalibrationWidget.h
   include/GUI/SensorImages.h
   src/MainWindow.cpp
   src/SensorPanel.cpp
@@ -35,6 +36,7 @@ add_library(GUI STATIC
   src/LiveViewTab.cpp
   src/ItemTile.cpp
   src/CaptureWidget.cpp
+  src/CalibrationWidget.cpp
   src/SensorImages.cpp
 )
 add_library(wm::GUI ALIAS GUI)
@@ -52,7 +54,7 @@ if(INTERFACE_PHOTOS)
     BASE ${CMAKE_CURRENT_SOURCE_DIR}/resources/interfaces FILES ${INTERFACE_PHOTOS})
 endif()
 target_include_directories(GUI PUBLIC include)
-target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration)
+target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration wm::Calibration)
 
 add_executable(gui_tests tests/gui_tests.cpp)
 target_link_libraries(gui_tests PRIVATE wm::GUI)

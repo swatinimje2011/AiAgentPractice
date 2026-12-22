@@ -10,6 +10,7 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include "GUI/CalibrationWidget.h"
 #include "GUI/CaptureWidget.h"
 #include "GUI/SensorPanel.h"
 #include "Sensor/SensorManager.h"
@@ -62,6 +63,10 @@ SensorDetailPage::SensorDetailPage(SensorManager& manager, QWidget* parent)
   tabs_ = new QTabWidget;
   tabs_->addTab(propsTab, "Properties");
   tabs_->addTab(capture_, "Capture");
+  calibration_ = new CalibrationWidget;
+  tabs_->addTab(calibration_, "Calibration");
+  tabs_->setTabVisible(2, false);  // shown only for sensors that support calibration
+  connect(calibration_, &CalibrationWidget::calibrationChanged, this, &SensorDetailPage::calibrationChanged);
 
   auto* lay = new QVBoxLayout(this);
   lay->addLayout(top);
@@ -91,6 +96,8 @@ void SensorDetailPage::showSensor(std::shared_ptr<ISensor> sensor) {
   description_->setText(QString::fromStdString(sensor_->description()));
   panel_->setParams(sensor_->params());
   capture_->setSensor(sensor_);
+  calibration_->setSensor(sensor_);
+  tabs_->setTabVisible(2, sensor_->supportsCalibration());
   tabs_->setCurrentIndex(0);
   updateState();
 }
@@ -122,6 +129,7 @@ void SensorDetailPage::updateState() {
                       : "<span style='color:#dc3545;'>&#9679; Disconnected</span>");
   toggleBtn_->setText(on ? "Disconnect" : "Connect");
   capture_->updateState();
+  calibration_->updateState();
 }
 
 void SensorDetailPage::onToggleConnection() {

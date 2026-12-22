@@ -1,6 +1,6 @@
 #include "GUI/MainWindow.h"
 
-#include <QHBoxLayout>
+#include <QSplitter>
 #include <QListWidget>
 #include <QStatusBar>
 #include <QStackedWidget>
@@ -15,7 +15,6 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
     : QMainWindow(parent),
       store_(configDir.toStdString()),
       binding_(store_, manager_, commManager_) {
-  setWindowTitle("Automatic Wheel Mounting - Sensor Setup");
 
   // Restore before the tabs are built, so they show the saved sensors and interfaces right away.
   const auto problems = binding_.restore();
@@ -30,21 +29,33 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   pages_->addWidget(commTab_);
 
   nav_ = new QListWidget;
+  nav_->setObjectName("navigation");
   nav_->addItems({"Live View", "Sensor", "Communication Interface"});
-  nav_->setFixedWidth(190);
+  nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  nav_->setMinimumWidth(80);
   nav_->setStyleSheet("QListWidget { font-size: 15px; } QListWidget::item { padding: 14px 10px; }");
 
-  auto* central = new QWidget;
-  auto* lay = new QHBoxLayout(central);
-  lay->addWidget(nav_);
-  lay->addWidget(pages_, 1);
-  setCentralWidget(central);
+  // Draggable separator between the sidebar and the page.
+  splitter_ = new QSplitter(Qt::Horizontal);
+  splitter_->setObjectName("mainSplitter");
+  splitter_->setChildrenCollapsible(false);
+  splitter_->setHandleWidth(6);
+  splitter_->addWidget(nav_);
+  splitter_->addWidget(pages_);
+  splitter_->setStretchFactor(0, 0);  // the page takes extra space when the window grows
+  splitter_->setStretchFactor(1, 1);
+  const int navWidth = nav_->sizeHintForColumn(0) + 40;  // initially wide enough for the longest entry
+  splitter_->setSizes({navWidth, 1100 - navWidth});
+  setCentralWidget(splitter_);
 
   connect(sensorTab_, &SensorTab::sensorsChanged, liveTab_, &LiveViewTab::refresh);
   connect(sensorTab_, &SensorTab::sensorsChanged, this, &MainWindow::persist);
   connect(commTab_, &CommunicationTab::interfacesChanged, this, &MainWindow::persist);
   connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) {
     pages_->setCurrentIndex(row);
+    // Window headline follows the selected page.
+    static const char* const kTitles[] = {"Live View", "Sensor Setup", "Communication Interface Setup"};
+    setWindowTitle(QString("Automatic Wheel Mounting - ") + kTitles[row]);
     liveTab_->setActive(pages_->widget(row) == liveTab_);  // stream only while visible
   });
   nav_->setCurrentRow(0);

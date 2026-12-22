@@ -8,6 +8,7 @@
 #include "Sensor/SensorManager.h"
 
 class QListWidget;
+class QSplitter;
 class QStackedWidget;
 
 namespace wm {
@@ -34,6 +35,7 @@ class MainWindow : public QMainWindow {
   CommInterfaceManager commManager_;
   ConfigStore store_;
   ConfigBinding binding_;
+  QSplitter* splitter_;    // draggable separator between sidebar and page
   QListWidget* nav_;       // left sidebar: Live View / Sensor / Communication Interface
   QStackedWidget* pages_;  // page for the selected sidebar entry
   SensorTab* sensorTab_;

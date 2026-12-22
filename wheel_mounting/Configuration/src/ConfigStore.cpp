@@ -63,7 +63,14 @@ bool ConfigStore::saveSensors(const SensorConfig& c) {
   json j;
   j["version"] = kFormatVersion;
   j["sensors"] = json::array();
-  for (const auto& s : c.sensors) j["sensors"].push_back({{"type", s.type}, {"name", s.name}, {"serial", s.serial}});
+  for (const auto& s : c.sensors) {
+    json e = {{"type", s.type}, {"name", s.name}, {"serial", s.serial}};
+    if (!s.calibration.empty()) {
+      auto cal = json::parse(s.calibration, nullptr, /*allow_exceptions=*/false);
+      if (!cal.is_discarded()) e["calibration"] = std::move(cal);  // embedded as a real JSON object
+    }
+    j["sensors"].push_back(std::move(e));
+  }
   j["serialCounters"] = c.serialCounters;
   return writeFile(kSensorFile, j.dump(2));
 }
@@ -76,7 +83,7 @@ std::optional<SensorConfig> ConfigStore::loadSensors() {
     SensorConfig c;
     for (const auto& e : j.at("sensors"))
       c.sensors.push_back({e.at("type").get<std::string>(), e.at("name").get<std::string>(),
-                           e.at("serial").get<std::string>()});
+                           e.at("serial").get<std::string>(), e.contains("calibration") ? e["calibration"].dump() : ""});
     if (j.contains("serialCounters")) c.serialCounters = j["serialCounters"].get<std::map<std::string, int>>();
     return c;
   } catch (const std::exception& e) {

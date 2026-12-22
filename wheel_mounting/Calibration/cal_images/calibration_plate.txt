@@ -1,0 +1,6 @@
+Calibration plate (symmetric circle grid)
+Circles: 9 x 7
+Circle spacing: 30 mm
+Circle diameter: 18 mm
+Plate size: 280 x 220 mm
+Image resolution: 5 px/mm - print at 100% scale, glue to a flat rigid board.

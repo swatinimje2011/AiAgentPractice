@@ -12,6 +12,7 @@
 #include <QToolButton>
 #include <QMessageBox>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QDialogButtonBox>
@@ -27,7 +28,9 @@
 #include "Communication/CommInterfaceManager.h"
 #include "GUI/AddItemDialog.h"
 #include "GUI/MainWindow.h"
+#include "GUI/CalibrationWidget.h"
 #include "GUI/CaptureWidget.h"
+#include "GUI/ConfigBinding.h"
 #include "GUI/CommunicationDetailPage.h"
 #include "GUI/CommunicationTab.h"
 #include "GUI/LiveViewTab.h"
@@ -219,6 +222,130 @@ int main(int argc, char** argv) {
     fs::remove_all(root);
   }
 
+  // ---- Calibration tab: step 1 camera, step 2 hand-eye ----
+  {
+    wm::SensorManager km;
+    auto ens = km.add("sim_ensenso", "Ensenso_1").sensor;
+    wm::CalibrationWidget cal;
+    int stored = 0;
+    QObject::connect(&cal, &wm::CalibrationWidget::calibrationChanged, [&] { ++stored; });
+    cal.setSensor(ens);
+    auto btn = [&](const char* n) { return cal.findChild<QPushButton*>(n); };
+    auto text = [&](const char* n) { return cal.findChild<QLabel*>(n)->text(); };
+
+    for (auto n : {"captureViewButton", "calibrateCameraButton", "capturePoseButton", "calibrateHandEyeButton"})
+      CHECK(!btn(n)->isEnabled());                                 // disconnected: nothing works
+    CHECK(text("calibrationHint").contains("disconnected"));
+
+    ens->connect();
+    cal.updateState();
+    CHECK(btn("captureViewButton")->isEnabled());
+    CHECK(!btn("calibrateCameraButton")->isEnabled());             // needs 8 views
+    CHECK(!btn("capturePoseButton")->isEnabled());                 // hand-eye needs the camera calibrated first
+    CHECK(text("cameraResult").contains("not calibrated") && text("handEyeResult").contains("not calibrated"));
+
+    for (int i = 0; i < 7; ++i) btn("captureViewButton")->click();
+    CHECK(!btn("calibrateCameraButton")->isEnabled() && text("viewCount").contains("captured: 7"));
+    for (int i = 0; i < 9; ++i) btn("captureViewButton")->click(); // 16 views
+    CHECK(btn("calibrateCameraButton")->isEnabled());
+    CHECK(!cal.findChild<QLabel*>("calibrationImage")->pixmap().isNull());   // the simulated view is shown
+
+    btn("calibrateCameraButton")->click();
+    CHECK(text("cameraResult").contains("Camera calibrated") && stored == 1);
+    CHECK(ens->calibrationJson().find("\"camera\"") != std::string::npos);  // stored with the sensor
+    CHECK(btn("capturePoseButton")->isEnabled());                  // step 2 unlocked
+    CHECK(!btn("calibrateHandEyeButton")->isEnabled());
+
+    for (int i = 0; i < 12; ++i) btn("capturePoseButton")->click();
+    CHECK(btn("calibrateHandEyeButton")->isEnabled() && text("poseCount").contains("captured: 12"));
+    btn("calibrateHandEyeButton")->click();
+    CHECK(text("handEyeResult").contains("Hand-eye calibrated") && stored == 2);
+    CHECK(ens->calibrationJson().find("\"handEye\"") != std::string::npos);
+
+    btn("captureViewButton")->click();                             // calibrating the camera again ...
+    btn("calibrateCameraButton")->click();                         // (17 views) ...
+    CHECK(text("handEyeResult").contains("not calibrated"));       // ... makes the old hand-eye result obsolete
+    CHECK(text("poseCount").contains("captured: 0"));
+
+    // Recalibrate: asks first, then throws the calibration away and starts over
+    ens->connect();
+    cal.updateState();
+    CHECK(btn("recalibrateButton")->isEnabled() && !ens->calibrationJson().empty());
+    const int storedBefore = stored;
+    acceptDialogLater(QMessageBox::No);
+    btn("recalibrateButton")->click();                             // "No" keeps everything
+    CHECK(text("cameraResult").contains("Camera calibrated") && !ens->calibrationJson().empty() && stored == storedBefore);
+    acceptDialogLater(QMessageBox::Yes);
+    btn("recalibrateButton")->click();                             // "Yes" starts over
+    CHECK(text("cameraResult").contains("not calibrated") && text("handEyeResult").contains("not calibrated"));
+    CHECK(text("viewCount").contains("captured: 0") && text("poseCount").contains("captured: 0"));
+    CHECK(ens->calibrationJson().empty() && stored == storedBefore + 1);   // stored result deleted and saved
+    CHECK(!btn("recalibrateButton")->isEnabled());                 // nothing left to discard
+    CHECK(!btn("capturePoseButton")->isEnabled() && btn("captureViewButton")->isEnabled());
+    for (int i = 0; i < 9; ++i) btn("captureViewButton")->click(); // ... and a new calibration can be made
+    btn("calibrateCameraButton")->click();
+    CHECK(text("cameraResult").contains("Camera calibrated") && !ens->calibrationJson().empty());
+
+    ens->disconnect();
+    cal.updateState();
+    CHECK(!btn("captureViewButton")->isEnabled());                 // disconnecting locks it again
+    CHECK(text("cameraResult").contains("Camera calibrated"));     // but the stored result is still shown
+
+    // a calibration is saved with the sensor and restored after a restart
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("wm_gui_cal_" + std::to_string(::getpid()));
+    wm::ConfigStore store(dir);
+    wm::CommInterfaceManager noInterfaces;
+    {
+      wm::ConfigBinding binding(store, km, noInterfaces);
+      CHECK(binding.save().empty());
+    }
+    wm::SensorManager km2;
+    {
+      wm::ConfigBinding binding(store, km2, noInterfaces);
+      CHECK(binding.restore().empty());
+    }
+    auto back = km2.find("Ensenso_1");
+    CHECK(back && back->calibrationJson() == ens->calibrationJson());
+    wm::CalibrationWidget cal2;
+    cal2.setSensor(back);
+    CHECK(cal2.findChild<QLabel*>("cameraResult")->text().contains("Camera calibrated"));   // shown right after loading
+    fs::remove_all(dir);
+  }
+
+  // ---- Window headline follows the selected page ----
+  {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("wm_gui_title_" + std::to_string(::getpid()));
+    wm::MainWindow w(QString::fromStdString((root / "Config").string()));
+    auto* nav = w.findChild<QListWidget*>("navigation");
+    CHECK(nav->count() == 3);
+    nav->setCurrentRow(0);
+    CHECK(w.windowTitle() == "Automatic Wheel Mounting - Live View");
+    nav->setCurrentRow(1);
+    CHECK(w.windowTitle() == "Automatic Wheel Mounting - Sensor Setup");
+    nav->setCurrentRow(2);
+    CHECK(w.windowTitle() == "Automatic Wheel Mounting - Communication Interface Setup");
+    nav->setCurrentRow(0);
+    CHECK(w.windowTitle() == "Automatic Wheel Mounting - Live View");
+
+    // the separator between sidebar and page can be dragged
+    w.resize(1500, 650);                                   // room to widen the sidebar
+    w.show();
+    auto* split = w.findChild<QSplitter*>("mainSplitter");
+    CHECK(split && split->count() == 2 && !split->childrenCollapsible());
+    const int before = nav->width();
+    CHECK(before >= nav->fontMetrics().horizontalAdvance("Communication Interface"));  // text fits at start
+    const int usable = split->width() - split->handleWidth();
+    split->setSizes({before + 150, usable - before - 150});
+    QCoreApplication::processEvents();
+    CHECK(nav->width() == before + 150);                  // sidebar widened
+    split->setSizes({40, usable - 40});
+    QCoreApplication::processEvents();
+    CHECK(nav->width() >= 80);                            // but not squeezed away
+    CHECK(!fs::exists(root));   // just looking at pages writes no configuration
+  }
+
   // ---- Capture tab: Grab / Scan / Stop ----
   {
     wm::SensorManager cm;
@@ -269,7 +396,13 @@ int main(int argc, char** argv) {
     wm::SensorDetailPage page(dm);
     page.showSensor(dm.add("sim_lidar", "LiDAR_1").sensor);
     auto* t = page.findChild<QTabWidget*>();
-    CHECK(t->count() == 2 && t->tabText(0) == "Properties" && t->tabText(1) == "Capture");
+    CHECK(t->count() == 3 && t->tabText(0) == "Properties" && t->tabText(1) == "Capture" && t->tabText(2) == "Calibration");
+    CHECK(!t->isTabVisible(2));                       // a LiDAR needs no hand-eye calibration
+    wm::SensorDetailPage page2(dm);
+    page2.showSensor(dm.add("sim_ensenso", "Ensenso_1").sensor);
+    CHECK(page2.findChild<QTabWidget*>()->isTabVisible(2));   // an Ensenso on the robot does
+    page.showSensor(dm.find("LiDAR_1"));
+    CHECK(!t->isTabVisible(2));
   }
 
   // ---- Communication Interface tab ----

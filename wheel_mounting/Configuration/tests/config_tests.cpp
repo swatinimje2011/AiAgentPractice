@@ -7,6 +7,7 @@
 #include "Configuration/ConfigStore.h"
 
 namespace fs = std::filesystem;
+static std::string slurp(const fs::path& p) { std::ifstream in(p); return {std::istreambuf_iterator<char>(in), {}}; }
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
 
@@ -22,7 +23,8 @@ int main() {
 
   // First save creates the folder and the file.
   wm::SensorConfig sc;
-  sc.sensors = {{"sim_ensenso", "Front Camera", "ENS-000001"}, {"sim_lidar", "Roof Lidar", "LDR-000004"}};
+  sc.sensors = {{"sim_ensenso", "Front Camera", "ENS-000001", R"({"handEye":{"poses":12}})"},
+                {"sim_lidar", "Roof Lidar", "LDR-000004", ""}};
   sc.serialCounters = {{"ENS", 3}, {"LDR", 4}};
   CHECK(store.saveSensors(sc));
   CHECK(fs::exists(dir / "Sensor.json"));
@@ -32,6 +34,9 @@ int main() {
   CHECK(rs && rs->sensors.size() == 2);
   CHECK(rs && rs->sensors[0].type == "sim_ensenso" && rs->sensors[0].name == "Front Camera" && rs->sensors[0].serial == "ENS-000001");
   CHECK(rs && rs->sensors[1].serial == "LDR-000004");
+  CHECK(rs && rs->sensors[0].calibration == R"({"handEye":{"poses":12}})");   // calibration comes back
+  CHECK(rs && rs->sensors[1].calibration.empty());                             // none stays none
+  CHECK(slurp(dir / "Sensor.json").find("\"calibration\": {") != std::string::npos);  // stored as an object, not a string
   CHECK(rs && rs->serialCounters.at("ENS") == 3 && rs->serialCounters.at("LDR") == 4);
 
   CHECK(store.saveInterfaces({{"kuka", "KUKA_1", 54600}, {"plc64", "Main PLC", 1234}}));

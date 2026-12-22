@@ -18,6 +18,7 @@ class SimEnsensoSensor : public ISensor {
     return "Stereo 3D camera model: dense organized cloud, range 0.3-1.5 m, noise ~ z^2.";
   }
 
+  bool supportsCalibration() const override { return true; }  // mounted on the robot flange
   std::string namePrefix() const override { return "Ensenso"; }
   std::string serialPrefix() const override { return "ENS"; }
 

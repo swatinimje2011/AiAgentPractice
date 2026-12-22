@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: ./build.sh [modules|all] [--run]
-#   modules (default): build the non-GUI modules (Sensor, Communication, Configuration) + their tests
-#                        -> Sensor/*.out, Communication/*.out, Configuration/*.out
+#   modules (default): build the non-GUI modules (Sensor, Communication, Configuration, Calibration) + their tests
+#                        -> Sensor/*.out, Communication/*.out, Configuration/*.out, Calibration/*.out
 #   all              : also build GUI + app (needs Qt6)
 #                        -> build/WheelMounting.out, GUI/gui_tests.out
 #   --run            : run the tests (modules) or start the application (all) after building
@@ -21,6 +21,7 @@ done
 
 missing=()
 pkg-config --exists pcl_common 2>/dev/null || ls /usr/lib/*/cmake/pcl/PCLConfig.cmake >/dev/null 2>&1 || missing+=("libpcl-dev")
+ls /usr/lib/*/cmake/opencv4/OpenCVConfig.cmake >/dev/null 2>&1 || missing+=("libopencv-dev")
 [[ -f /usr/share/cmake/nlohmann_json/nlohmann_jsonConfig.cmake ]] || compgen -G "/usr/lib/*/cmake/nlohmann_json/nlohmann_jsonConfig.cmake" >/dev/null || missing+=("nlohmann-json3-dev")
 if [[ "$TARGET" == "all" ]]; then
   ls /usr/lib/*/cmake/Qt6Widgets/Qt6WidgetsConfig.cmake >/dev/null 2>&1 || missing+=("qt6-base-dev")
@@ -39,10 +40,10 @@ if [[ "$TARGET" == "all" ]]; then
   echo "Built: build/WheelMounting.out"
   (( RUN )) && exec ./build/WheelMounting.out
 else
-  echo "Built: Sensor/*.out Communication/*.out Configuration/*.out"
+  echo "Built: Sensor/*.out Communication/*.out Configuration/*.out Calibration/*.out"
   if (( RUN )); then
     rc=0
-    for t in Sensor/sensor_tests.out Sensor/sensor_manager_tests.out Communication/comm_tests.out Configuration/config_tests.out; do
+    for t in Sensor/sensor_tests.out Sensor/sensor_manager_tests.out Communication/comm_tests.out Configuration/config_tests.out Calibration/calibration_tests.out; do
       echo "=== $t"; "./$t" || rc=1
     done
     exit $rc

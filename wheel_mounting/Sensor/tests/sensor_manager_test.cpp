@@ -72,6 +72,12 @@ int main() {
     CHECK(r.serialCounters().at("ENS") == 21);
   }
 
+  // Calibration support / stored result
+  CHECK(a.sensor->supportsCalibration() && !c.sensor->supportsCalibration());   // Ensenso yes, LiDAR no
+  CHECK(a.sensor->calibrationJson().empty());
+  a.sensor->setCalibrationJson("{\"x\":1}");
+  CHECK(a.sensor->calibrationJson() == "{\"x\":1}");
+
   // Suggested names
   wm::SensorManager n;
   CHECK(n.suggestName("sim_ensenso") == "Ensenso_1");

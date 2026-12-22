@@ -12,6 +12,7 @@ struct SensorRecord {
   std::string type;    ///< sensor type id, e.g. "sim_ensenso"
   std::string name;
   std::string serial;  ///< e.g. "ENS-000001"
+  std::string calibration;  ///< opaque JSON text of the sensor's calibration result; empty = none
 };
 struct SensorConfig {
   std::vector<SensorRecord> sensors;

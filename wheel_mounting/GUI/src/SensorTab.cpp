@@ -87,6 +87,7 @@ SensorTab::SensorTab(SensorManager& manager, QWidget* parent) : QWidget(parent),
   connect(table_, &QTableWidget::cellClicked, this,
           [this](int row, int) { showDetail(table_->item(row, 0)->text()); });
   connect(detail_, &SensorDetailPage::backRequested, this, &SensorTab::showOverview);
+  connect(detail_, &SensorDetailPage::calibrationChanged, this, &SensorTab::sensorsChanged);  // -> saved to Sensor.json
   connect(detail_, &SensorDetailPage::renamed, this, [this] {
     refresh();                 // tiles / rows carry the name
     emit sensorsChanged();     // Live View lists sensors by name

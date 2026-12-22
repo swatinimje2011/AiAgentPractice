@@ -9,6 +9,7 @@ std::vector<std::string> ConfigBinding::restore() {
     for (const auto& r : saved->sensors) {
       const auto res = sensors_.restore(r.type, r.name, r.serial);
       if (!res.ok()) problems.push_back("Sensor '" + r.name + "' skipped: " + res.error);
+      else res.sensor->setCalibrationJson(r.calibration);
     }
     sensors_.setSerialCounters(saved->serialCounters);
   } else if (!store_.lastError().empty()) {
@@ -32,7 +33,7 @@ std::vector<std::string> ConfigBinding::restore() {
 
 std::string ConfigBinding::save() {
   SensorConfig sc;
-  for (const auto& s : sensors_.sensors()) sc.sensors.push_back({s->id(), s->name(), s->serialNumber()});
+  for (const auto& s : sensors_.sensors()) sc.sensors.push_back({s->id(), s->name(), s->serialNumber(), s->calibrationJson()});
   sc.serialCounters = sensors_.serialCounters();
   if (!store_.saveSensors(sc)) return store_.lastError();
 
