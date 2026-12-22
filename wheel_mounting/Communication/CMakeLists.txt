@@ -1,0 +1,15 @@
+# Communication module: robot / PLC communication interfaces (KUKA, ABB, 64-bit PLC).
+# No GUI and no third-party dependencies.
+add_library(Communication STATIC
+  src/CommInterfaceFactory.cpp
+  src/CommInterfaceManager.cpp
+)
+add_library(wm::Communication ALIAS Communication)
+target_include_directories(Communication PUBLIC include)
+
+add_executable(comm_tests tests/comm_tests.cpp)
+target_link_libraries(comm_tests PRIVATE wm::Communication)
+set_target_properties(comm_tests PROPERTIES
+  SUFFIX ".out"
+  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Communication/comm_tests.out
+add_test(NAME comm_tests COMMAND comm_tests)

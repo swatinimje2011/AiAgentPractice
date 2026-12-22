@@ -1,0 +1,536 @@
+#include <unistd.h>
+
+#include <QApplication>
+#include <QDialog>
+#include <QCoreApplication>
+#include <QThread>
+#include <QTabWidget>
+#include <QComboBox>
+#include <QLabel>
+#include <QListWidget>
+#include <QTableWidget>
+#include <QToolButton>
+#include <QMessageBox>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QDialogButtonBox>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "GUI/AddSensorDialog.h"
+#include "Communication/CommInterfaceManager.h"
+#include "GUI/AddItemDialog.h"
+#include "GUI/MainWindow.h"
+#include "GUI/CaptureWidget.h"
+#include "GUI/CommunicationDetailPage.h"
+#include "GUI/CommunicationTab.h"
+#include "GUI/LiveViewTab.h"
+#include "GUI/SensorDetailPage.h"
+#include "GUI/SensorImages.h"
+#include "GUI/InterfaceImages.h"
+#include "GUI/ItemTile.h"
+#include "GUI/SensorTab.h"
+#include "Sensor/SensorManager.h"
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+
+// Pump the event loop until cond() or timeout (acquisition runs in another thread).
+template <class F>
+static bool waitFor(F cond, int ms = 3000) {
+  for (int t = 0; t < ms && !cond(); t += 10) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    QThread::msleep(10);
+  }
+  return cond();
+}
+
+// Presses OK in whatever modal dialog is open (the Add dialogs prefill a valid default name).
+static void acceptDialogLater(QMessageBox::StandardButton confirm = QMessageBox::Yes) {
+  QTimer::singleShot(0, [confirm] {
+    QWidget* w = QApplication::activeModalWidget();
+    if (auto* box = qobject_cast<QMessageBox*>(w)) box->button(confirm)->click();
+    else if (auto* d = qobject_cast<QDialog*>(w)) d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+  });
+}
+
+static QPushButton* buttonWithText(QWidget* parent, const QString& text) {
+  for (auto* b : parent->findChildren<QPushButton*>()) if (b->text() == text) return b;
+  return nullptr;
+}
+
+static std::string slurp(const std::filesystem::path& p) {
+  std::ifstream in(p);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+int main(int argc, char** argv) {
+  QApplication app(argc, argv);
+  wm::SensorManager m;
+  m.add("sim_ensenso", "Front Camera");
+  m.add("sim_ensenso", "Ensenso_1");
+
+  wm::AddSensorDialog dlg(m);
+  auto* ok = dlg.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+  auto* name = dlg.findChild<QLineEdit*>();
+  auto* types = dlg.findChild<QListWidget*>();
+
+  CHECK(types->count() == 2);        // both available sensors are listed
+  CHECK(name->text() == "Ensenso_2");  // suggestion (Ensenso_1 is taken)
+  CHECK(ok->isEnabled());
+  types->setCurrentRow(1);
+  CHECK(name->text() == "LiDAR_1");    // suggestion follows the selected type
+  types->setCurrentRow(0);
+  name->setText("");
+  CHECK(!ok->isEnabled());           // empty name
+
+  name->setText("Roof Lidar");
+  CHECK(ok->isEnabled());
+  CHECK(dlg.sensorName() == "Roof Lidar");
+
+  name->setText("front camera");     // duplicate, case-insensitive
+  CHECK(!ok->isEnabled());
+
+  types->setCurrentRow(1);
+  name->setText("Rear Lidar");
+  types->setCurrentRow(0);
+  CHECK(name->text() == "Rear Lidar");  // a name the user typed is not overwritten
+  types->setCurrentRow(1);
+  CHECK(ok->isEnabled() && dlg.typeId() == "sim_lidar");
+
+  // ---- Live View lists only connected sensors ----
+  wm::SensorManager lm;
+  auto s1 = lm.add("sim_ensenso", "Ensenso_1").sensor;
+  auto s2 = lm.add("sim_lidar", "LiDAR_1").sensor;
+  wm::LiveViewTab live(lm);
+  auto* liveCombo = live.findChild<QComboBox*>();
+  CHECK(liveCombo->count() == 0);                  // nothing connected yet
+  s2->connect();
+  live.refresh();
+  CHECK(liveCombo->count() == 1 && liveCombo->itemText(0) == "LiDAR_1");
+  s1->connect();
+  live.refresh();
+  CHECK(liveCombo->count() == 2);
+  s2->disconnect();
+  live.refresh();
+  CHECK(liveCombo->count() == 1 && liveCombo->itemText(0) == "Ensenso_1");
+  s1->disconnect();
+  live.refresh();
+  CHECK(liveCombo->count() == 0);
+
+  // ---- Detail page Connect/Disconnect button ----
+  wm::SensorDetailPage detail(lm);
+  int changes = 0;
+  QObject::connect(&detail, &wm::SensorDetailPage::connectionChanged, [&] { ++changes; });
+  detail.showSensor(s1);
+  auto* toggle = detail.findChild<QPushButton*>("toggleConnectionButton");
+  CHECK(toggle->text() == "Connect" && !s1->isConnected());
+  toggle->click();
+  CHECK(s1->isConnected() && toggle->text() == "Disconnect" && changes == 1);
+  toggle->click();
+  CHECK(!s1->isConnected() && toggle->text() == "Connect" && changes == 2);
+
+  // ---- Configuration: files are created on the first add, and restored on the next start ----
+  {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("wm_gui_cfg_" + std::to_string(::getpid()));
+    const fs::path cfg = root / "Config";
+    fs::remove_all(root);
+
+    {
+      wm::MainWindow w(QString::fromStdString(cfg.string()));
+      CHECK(w.sensorManager().sensors().empty() && w.commManager().interfaces().empty());
+      CHECK(!fs::exists(cfg));                                  // nothing added yet -> no Config folder
+
+      acceptDialogLater();                                      // add the suggested sensor "Ensenso_1"
+      buttonWithText(&w, "Add Sensor...")->click();
+      CHECK(w.sensorManager().sensors().size() == 1);
+      CHECK(fs::exists(cfg / "Sensor.json"));                   // the folder and all three files appear
+      CHECK(fs::exists(cfg / "CommunicationInterface.json"));
+      CHECK(fs::exists(cfg / "App.json"));
+      CHECK(slurp(cfg / "Sensor.json").find("Ensenso_1") != std::string::npos);
+      CHECK(slurp(cfg / "Sensor.json").find("ENS-000001") != std::string::npos);
+
+      acceptDialogLater();                                      // add the suggested interface "KUKA_1"
+      w.findChild<QPushButton*>("addInterfaceButton")->click();
+      CHECK(w.commManager().interfaces().size() == 1);
+      CHECK(slurp(cfg / "CommunicationInterface.json").find("54600") != std::string::npos);
+
+      // editing the port saves, too
+      auto* ctab = w.findChild<wm::CommunicationTab*>();
+      ctab->findChild<wm::ItemTile*>()->clicked();
+      ctab->findChild<QSpinBox*>("portSpinBox")->setValue(7000);
+      CHECK(slurp(cfg / "CommunicationInterface.json").find("7000") != std::string::npos);
+
+      // a second sensor, then delete the first -> serial counter must survive
+      acceptDialogLater();
+      buttonWithText(&w, "Add Sensor...")->click();             // "Ensenso_2" / ENS-000002
+      CHECK(w.sensorManager().sensors().size() == 2);
+      w.sensorManager().find("Ensenso_2")->connect();            // connection state is NOT saved
+    }
+
+    {
+      wm::MainWindow w2(QString::fromStdString(cfg.string()));   // "restart"
+      const auto sensors = w2.sensorManager().sensors();
+      CHECK(sensors.size() == 2);
+      auto s1 = w2.sensorManager().find("Ensenso_1");
+      auto s2 = w2.sensorManager().find("Ensenso_2");
+      CHECK(s1 && s1->serialNumber() == "ENS-000001" && s1->id() == "sim_ensenso");
+      CHECK(s2 && s2->serialNumber() == "ENS-000002");
+      CHECK(s1 && s2 && !s1->isConnected() && !s2->isConnected());   // everything starts Disconnected
+      auto k = w2.commManager().find("KUKA_1");
+      CHECK(k && k->port() == 7000 && k->id() == "kuka" && !k->isConnected());
+
+      // delete Ensenso_2, restart: its serial must not be handed out again
+      acceptDialogLater(QMessageBox::Yes);
+      for (auto* t : w2.findChild<wm::SensorTab*>()->findChildren<wm::ItemTile*>()) {
+        bool isSecond = false;
+        for (auto* l : t->findChildren<QLabel*>()) if (l->text() == "Ensenso_2") isSecond = true;
+        if (isSecond) { t->findChild<QToolButton*>("deleteButton")->click(); break; }
+      }
+      CHECK(w2.sensorManager().sensors().size() == 1);
+    }
+
+    {
+      wm::MainWindow w3(QString::fromStdString(cfg.string()));
+      CHECK(w3.sensorManager().sensors().size() == 1);
+      acceptDialogLater();
+      buttonWithText(&w3, "Add Sensor...")->click();
+      auto fresh = w3.sensorManager().find("Ensenso_2");
+      CHECK(fresh && fresh->serialNumber() == "ENS-000003");     // ENS-000002 is never reused
+    }
+
+    // a damaged file does not crash the app: it is set aside and the window starts empty
+    { std::ofstream(cfg / "Sensor.json") << "not json"; }
+    {
+      wm::MainWindow w4(QString::fromStdString(cfg.string()));
+      CHECK(w4.sensorManager().sensors().empty());
+      CHECK(fs::exists(cfg / "Sensor.json.corrupt"));
+      CHECK(w4.commManager().interfaces().size() == 1);          // the other file is still fine
+    }
+    fs::remove_all(root);
+  }
+
+  // ---- Capture tab: Grab / Scan / Stop ----
+  {
+    wm::SensorManager cm;
+    auto cs = cm.add("sim_ensenso", "Ensenso_1").sensor;
+    wm::CaptureWidget cap;
+    cap.show();
+    cap.setSensor(cs);
+    auto* grab = cap.findChild<QPushButton*>("grabButton");
+    auto* scan = cap.findChild<QPushButton*>("scanButton");
+    auto* stop = cap.findChild<QPushButton*>("stopButton");
+    auto* status = cap.findChild<QLabel*>("captureStatus");
+
+    CHECK(!grab->isEnabled() && !scan->isEnabled() && !stop->isEnabled());  // disconnected
+    CHECK(status->text().contains("disconnected"));
+
+    cs->connect();
+    cap.updateState();
+    CHECK(grab->isEnabled() && scan->isEnabled() && !stop->isEnabled());
+    CHECK(status->text() == "Ready");                 // stale "disconnected" text is gone
+
+    grab->click();                                    // one frame
+    CHECK(waitFor([&] { return status->text().startsWith("Grabbed"); }));
+    CHECK(!cap.isScanning());
+
+    scan->click();                                    // continuous
+    CHECK(cap.isScanning() && !grab->isEnabled() && !scan->isEnabled() && stop->isEnabled());
+    CHECK(waitFor([&] { return status->text().contains("fps"); }));
+
+    stop->click();
+    CHECK(!cap.isScanning() && grab->isEnabled() && scan->isEnabled() && !stop->isEnabled());
+    CHECK(status->text() == "Stopped");
+
+    scan->click();                                    // hiding the tab stops a running scan
+    CHECK(cap.isScanning());
+    cap.hide();
+    CHECK(!cap.isScanning());
+
+    cap.show();
+    scan->click();                                    // disconnecting stops it too
+    cs->disconnect();
+    cap.updateState();
+    CHECK(!cap.isScanning() && !grab->isEnabled() && !scan->isEnabled());
+  }
+
+  // ---- Detail page has Properties and Capture tabs ----
+  {
+    wm::SensorManager dm;
+    wm::SensorDetailPage page(dm);
+    page.showSensor(dm.add("sim_lidar", "LiDAR_1").sensor);
+    auto* t = page.findChild<QTabWidget*>();
+    CHECK(t->count() == 2 && t->tabText(0) == "Properties" && t->tabText(1) == "Capture");
+  }
+
+  // ---- Communication Interface tab ----
+  {
+    wm::CommInterfaceManager im;
+    wm::CommunicationTab ctab(im);
+    auto* tiles = ctab.findChild<QListWidget*>();
+    CHECK(tiles->count() == 0);
+
+    // Add dialog: all 3 types listed, suggested name follows the type, duplicates are refused.
+    auto fillDialog = [](const char* name, int typeRow, bool expectOkEnabledForDup) {
+      QTimer::singleShot(0, [=] {
+        auto* d = qobject_cast<wm::AddItemDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        auto* list = d->findChild<QListWidget*>();
+        auto* edit = d->findChild<QLineEdit*>();
+        auto* ok = d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        CHECK(list->count() == 3);
+        list->setCurrentRow(typeRow);
+        if (!expectOkEnabledForDup) {            // a taken name must disable OK
+          edit->setText("Main PLC");
+          CHECK(!ok->isEnabled());
+        }
+        edit->setText(name);
+        ok->click();
+      });
+    };
+
+    auto* addBtn = ctab.findChild<QPushButton*>("addInterfaceButton");
+    fillDialog("Main PLC", 2, true);
+    addBtn->click();
+    CHECK(im.interfaces().size() == 1 && im.find("Main PLC")->id() == "plc64");
+    CHECK(tiles->count() == 1);
+
+    // dialog suggests KUKA_1 for the KUKA type
+    QTimer::singleShot(0, [] {
+      auto* d = qobject_cast<wm::AddItemDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      d->findChild<QListWidget*>()->setCurrentRow(0);
+      CHECK(d->findChild<QLineEdit*>()->text() == "KUKA_1");
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    addBtn->click();
+    fillDialog("ABB Cell", 1, true);
+    addBtn->click();
+    CHECK(im.interfaces().size() == 3 && im.find("KUKA_1")->id() == "kuka" && im.find("ABB Cell")->id() == "abb");
+    CHECK(tiles->count() == 3);
+
+    // clicking a tile opens the overview page with name and port; the port is editable
+    {
+      auto* cpages = ctab.findChildren<QStackedWidget*>().first();
+      CHECK(cpages->currentIndex() == 0);
+      ctab.findChildren<wm::ItemTile*>().first()->clicked();   // first tile = Main PLC
+      CHECK(cpages->currentIndex() == 1);
+      auto* page = ctab.findChild<wm::CommunicationDetailPage*>();
+      auto* port = page->findChild<QSpinBox*>("portSpinBox");
+      CHECK(port->value() == 502);
+      bool nameShown = false;
+      for (auto* l : page->findChildren<QLabel*>()) if (l->text() == "Main PLC") nameShown = true;
+      CHECK(nameShown);
+      port->setValue(1234);
+      CHECK(im.find("Main PLC")->port() == 1234);
+      for (auto* b : page->findChildren<QPushButton*>()) if (b->text().contains("Back")) b->click();
+      CHECK(cpages->currentIndex() == 0);
+      ctab.findChildren<wm::ItemTile*>().first()->clicked();   // reopening shows the stored value
+      CHECK(port->value() == 1234);
+
+      // connect / disconnect
+      auto* toggle = page->findChild<QPushButton*>("toggleConnectionButton");
+      CHECK(toggle->text() == "Connect" && !im.find("Main PLC")->isConnected() && port->isEnabled());
+      auto dotImage = [&] {   // tile picture (includes the status dot)
+        for (auto* t : ctab.findChildren<wm::ItemTile*>())
+          for (auto* l : t->findChildren<QLabel*>()) if (!l->pixmap().isNull()) return l->pixmap().toImage();
+        return QImage();
+      };
+      const QImage before = dotImage();
+      toggle->click();
+      CHECK(im.find("Main PLC")->isConnected() && toggle->text() == "Disconnect");
+      CHECK(!port->isEnabled());                         // port locked while connected
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      CHECK(dotImage() != before);                       // tile status dot changed
+      toggle->click();
+      CHECK(!im.find("Main PLC")->isConnected() && toggle->text() == "Connect" && port->isEnabled());
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      CHECK(dotImage() == before);
+
+      // name is editable and validated
+      auto* nameEdit = page->findChild<QLineEdit*>("nameEdit");
+      auto* nameErr = page->findChild<QLabel*>("nameError");
+      CHECK(nameEdit->text() == "Main PLC" && nameErr->text().isEmpty());
+      auto typeName = [&](const QString& t) { nameEdit->setText(t); emit nameEdit->textEdited(t); };
+      typeName("abb cell");                              // taken by another interface (case-insensitive)
+      CHECK(!nameErr->text().isEmpty());
+      emit nameEdit->editingFinished();                  // invalid -> reverts, nothing changed
+      CHECK(nameEdit->text() == "Main PLC" && nameErr->text().isEmpty() && im.find("Main PLC"));
+      typeName("");                                      // empty
+      CHECK(!nameErr->text().isEmpty());
+      emit nameEdit->editingFinished();
+      CHECK(im.find("Main PLC") != nullptr);
+      typeName("main plc");                              // own name (other case) is allowed
+      CHECK(nameErr->text().isEmpty());
+      typeName("Control PLC");
+      CHECK(nameErr->text().isEmpty());
+      emit nameEdit->editingFinished();                  // valid -> applied
+      CHECK(im.find("Main PLC") == nullptr && im.find("Control PLC") && im.find("Control PLC")->port() == 1234);
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // old tiles are gone
+      bool tileRenamed = false;
+      for (auto* t : ctab.findChildren<wm::ItemTile*>())
+        for (auto* l : t->findChildren<QLabel*>()) if (l->text() == "Control PLC") tileRenamed = true;
+      CHECK(tileRenamed);                                // the tile shows the new name
+      for (auto* b : page->findChildren<QPushButton*>()) if (b->text().contains("Back")) b->click();
+    }
+
+    // each tile shows only the name; trash deletes after confirmation
+    auto* tile = ctab.findChild<wm::ItemTile*>();
+    QStringList texts;
+    for (auto* l : tile->findChildren<QLabel*>()) if (!l->text().isEmpty()) texts << l->text();
+    CHECK(texts.size() == 1);
+
+    auto answer = [](QMessageBox::StandardButton b) {
+      QTimer::singleShot(0, [b] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->button(b)->click();
+      });
+    };
+    answer(QMessageBox::No);
+    tile->findChild<QToolButton*>("deleteButton")->click();
+    CHECK(im.interfaces().size() == 3);
+    answer(QMessageBox::Yes);
+    ctab.findChildren<wm::ItemTile*>().first()->findChild<QToolButton*>("deleteButton")->click();
+    CHECK(im.interfaces().size() == 2 && tiles->count() == 2);
+  }
+
+  // ---- Sensor pictures ----
+  CHECK(!wm::sensorImage("sim_ensenso", 64).isNull());
+  CHECK(!wm::sensorImage("sim_lidar", 64).isNull());
+  CHECK(!wm::interfaceImage("kuka", 64).isNull() && !wm::interfaceImage("abb", 64).isNull() && !wm::interfaceImage("plc64", 64).isNull());
+  CHECK(wm::interfaceImage("kuka", 64).toImage() != wm::interfaceImage("abb", 64).toImage());
+  CHECK(wm::sensorImage("sim_ensenso", 64).toImage() != wm::sensorImage("sim_lidar", 64).toImage());
+  CHECK(types->item(0)->icon().isNull() == false);  // dialog shows a picture per type
+
+  // ---- Renaming a sensor ----
+  {
+    wm::SensorManager rm;
+    auto r1 = rm.add("sim_ensenso", "Ensenso_1").sensor;
+    auto r2 = rm.add("sim_lidar", "LiDAR_1").sensor;
+    r2->connect();
+    r1->connect();
+
+    // Live View keeps showing the same sensor when it is renamed
+    wm::LiveViewTab lv(rm);
+    auto* lvCombo = lv.findChild<QComboBox*>();
+    lv.refresh();
+    lvCombo->setCurrentIndex(lvCombo->findText("LiDAR_1"));
+    rm.rename(r2, "Roof Lidar");
+    lv.refresh();
+    CHECK(lvCombo->currentText() == "Roof Lidar" && lvCombo->count() == 2);
+
+    // Detail page: validated, editable name
+    wm::SensorDetailPage page(rm);
+    page.showSensor(r1);
+    auto* edit = page.findChild<QLineEdit*>("nameEdit");
+    auto* err = page.findChild<QLabel*>("nameError");
+    int renames = 0;
+    QObject::connect(&page, &wm::SensorDetailPage::renamed, [&] { ++renames; });
+    CHECK(edit->text() == "Ensenso_1" && err->text().isEmpty());
+    auto typeName = [&](const QString& t) { edit->setText(t); emit edit->textEdited(t); };
+
+    typeName("roof LIDAR");                          // taken (case-insensitive)
+    CHECK(!err->text().isEmpty());
+    emit edit->editingFinished();
+    CHECK(edit->text() == "Ensenso_1" && err->text().isEmpty() && renames == 0);   // reverted
+    typeName("");
+    CHECK(!err->text().isEmpty());
+    emit edit->editingFinished();
+    CHECK(r1->name() == "Ensenso_1" && renames == 0);
+    typeName("ensenso_1");                           // own name, other case: allowed
+    CHECK(err->text().isEmpty());
+    typeName("  Front Camera ");
+    CHECK(err->text().isEmpty());
+    emit edit->editingFinished();                    // applied and trimmed
+    CHECK(r1->name() == "Front Camera" && edit->text() == "Front Camera" && renames == 1);
+    CHECK(r1->serialNumber() == "ENS-000001");       // serial stays
+
+    // Sensor tab: the tile shows the new name after a rename
+    wm::SensorTab rtab(rm);
+    auto* rpages = rtab.findChildren<QStackedWidget*>().first();
+    rtab.findChild<wm::ItemTile*>()->clicked();
+    CHECK(rpages->currentIndex() == 1);
+    auto* tabEdit = rtab.findChild<QLineEdit*>("nameEdit");
+    tabEdit->setText("Left Camera");
+    emit tabEdit->textEdited("Left Camera");
+    emit tabEdit->editingFinished();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    bool tileShowsNew = false;
+    for (auto* t : rtab.findChildren<wm::ItemTile*>())
+      for (auto* l : t->findChildren<QLabel*>()) if (l->text() == "Left Camera") tileShowsNew = true;
+    CHECK(tileShowsNew);
+    CHECK(rm.find("Left Camera") == r1 && rm.find("Front Camera") == nullptr);
+  }
+
+  // ---- Sensor tab ----
+  wm::SensorManager tm;
+  tm.add("sim_ensenso", "Ensenso_1");
+  wm::SensorTab tab(tm);
+  auto* pages = tab.findChildren<QStackedWidget*>().first();  // outer overview/detail stack
+  auto* tiles = tab.findChild<QListWidget*>();
+  auto* table = tab.findChild<QTableWidget*>();
+  CHECK(pages->currentIndex() == 0);
+  CHECK(tiles->count() == 1 && table->rowCount() == 1);
+
+  // a tile shows only the sensor name
+  auto* tile = tab.findChild<wm::ItemTile*>();
+  QStringList texts;
+  for (auto* l : tile->findChildren<QLabel*>()) if (!l->text().isEmpty()) texts << l->text();
+  CHECK(texts == QStringList{"Ensenso_1"});
+
+  auto backToOverview = [&] {
+    for (auto* b : tab.findChildren<QPushButton*>())
+      if (b->text().contains("Back")) b->click();
+  };
+
+  emit tile->clicked();
+  CHECK(pages->currentIndex() == 1);                 // detail page shown
+  CHECK(tab.findChild<QPushButton*>("deleteButton") == nullptr);  // no delete button there
+  backToOverview();
+  CHECK(pages->currentIndex() == 0);
+  emit table->cellClicked(0, 0);                     // list view rows open it too
+  CHECK(pages->currentIndex() == 1);
+
+  // connecting in the detail page updates the overview status
+  tab.findChild<QPushButton*>("toggleConnectionButton")->click();
+  CHECK(tm.find("Ensenso_1")->isConnected());
+  CHECK(table->item(0, 3)->text() == "Connected");
+  backToOverview();
+
+  // trash icon: answering "No" keeps the sensor, "Yes" removes it
+  auto answer = [](QMessageBox::StandardButton b) {
+    QTimer::singleShot(0, [b] {
+      if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->button(b)->click();
+    });
+  };
+  auto victim = tm.find("Ensenso_1");
+  answer(QMessageBox::No);
+  tile->findChild<QToolButton*>("deleteButton")->click();
+  CHECK(tm.sensors().size() == 1 && victim->isConnected());
+  answer(QMessageBox::Yes);
+  tab.findChild<wm::ItemTile*>()->findChild<QToolButton*>("deleteButton")->click();
+  CHECK(tm.sensors().empty() && !victim->isConnected());
+  CHECK(pages->currentIndex() == 0 && tiles->count() == 0 && table->rowCount() == 0);
+
+  // list view has a trash button per row, too
+  tm.add("sim_lidar", "LiDAR_1");
+  wm::SensorTab tab2(tm);
+  auto* table2 = tab2.findChild<QTableWidget*>();
+  answer(QMessageBox::Yes);
+  table2->cellWidget(0, 4)->findChild<QToolButton*>("deleteButton");  // may be the widget itself
+  auto* rowTrash = qobject_cast<QToolButton*>(table2->cellWidget(0, 4));
+  CHECK(rowTrash != nullptr);
+  rowTrash->click();
+  CHECK(tm.sensors().empty() && table2->rowCount() == 0);
+
+  std::printf("%s\n", failures ? "GUI TESTS FAILED" : "GUI TESTS PASSED");
+  return failures ? 1 : 0;
+}

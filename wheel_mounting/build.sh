@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Usage: ./build.sh [modules|all] [--run]
+#   modules (default): build the non-GUI modules (Sensor, Communication, Configuration) + their tests
+#                        -> Sensor/*.out, Communication/*.out, Configuration/*.out
+#   all              : also build GUI + app (needs Qt6)
+#                        -> build/WheelMounting.out, GUI/gui_tests.out
+#   --run            : run the tests (modules) or start the application (all) after building
+# (`sensor` is accepted as an alias of `modules`.)
+set -euo pipefail
+cd "$(dirname "$0")"
+
+TARGET="modules"; RUN=0
+for a in "$@"; do
+  case "$a" in
+    modules|sensor) TARGET="modules" ;;
+    all) TARGET="all" ;;
+    --run) RUN=1 ;;
+    *) echo "Unknown argument: $a"; exit 2 ;;
+  esac
+done
+
+missing=()
+pkg-config --exists pcl_common 2>/dev/null || ls /usr/lib/*/cmake/pcl/PCLConfig.cmake >/dev/null 2>&1 || missing+=("libpcl-dev")
+[[ -f /usr/share/cmake/nlohmann_json/nlohmann_jsonConfig.cmake ]] || compgen -G "/usr/lib/*/cmake/nlohmann_json/nlohmann_jsonConfig.cmake" >/dev/null || missing+=("nlohmann-json3-dev")
+if [[ "$TARGET" == "all" ]]; then
+  ls /usr/lib/*/cmake/Qt6Widgets/Qt6WidgetsConfig.cmake >/dev/null 2>&1 || missing+=("qt6-base-dev")
+fi
+if (( ${#missing[@]} )); then
+  echo "Missing build dependencies: ${missing[*]}"
+  echo "Install with: sudo apt install ${missing[*]}"
+  exit 1
+fi
+
+GUI=OFF; [[ "$TARGET" == "all" ]] && GUI=ON
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=$GUI
+cmake --build build -j"$(nproc)"
+
+if [[ "$TARGET" == "all" ]]; then
+  echo "Built: build/WheelMounting.out"
+  (( RUN )) && exec ./build/WheelMounting.out
+else
+  echo "Built: Sensor/*.out Communication/*.out Configuration/*.out"
+  if (( RUN )); then
+    rc=0
+    for t in Sensor/sensor_tests.out Sensor/sensor_manager_tests.out Communication/comm_tests.out Configuration/config_tests.out; do
+      echo "=== $t"; "./$t" || rc=1
+    done
+    exit $rc
+  fi
+fi
+exit 0
