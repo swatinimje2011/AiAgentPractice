@@ -1,6 +1,7 @@
 #include "GUI/CalibrationWidget.h"
 
 #include <QDateTime>
+#include <QEvent>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QImage>
@@ -10,6 +11,8 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QSplitter>
 #include <QVBoxLayout>
 
 #include "Calibration/CalibrationSession.h"
@@ -37,6 +40,7 @@ CalibrationWidget::CalibrationWidget(QWidget* parent) : QWidget(parent) {
   clearViewsBtn_ = button("Clear", "clearViewsButton");
   viewCount_ = new QLabel;
   viewCount_->setObjectName("viewCount");
+  viewCount_->setWordWrap(true);
   cameraResult_ = new QLabel;
   cameraResult_->setObjectName("cameraResult");
   cameraResult_->setTextFormat(Qt::RichText);
@@ -58,6 +62,7 @@ CalibrationWidget::CalibrationWidget(QWidget* parent) : QWidget(parent) {
   clearPosesBtn_ = button("Clear", "clearPosesButton");
   poseCount_ = new QLabel;
   poseCount_->setObjectName("poseCount");
+  poseCount_->setWordWrap(true);
   handEyeResult_ = new QLabel;
   handEyeResult_->setObjectName("handEyeResult");
   handEyeResult_->setTextFormat(Qt::RichText);
@@ -96,18 +101,24 @@ CalibrationWidget::CalibrationWidget(QWidget* parent) : QWidget(parent) {
   scroll->setWidget(leftW);
   scroll->setWidgetResizable(true);
   scroll->setFrameShape(QFrame::NoFrame);
-  scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll->setFixedWidth(450);
 
   image_ = new QLabel("Simulated camera image\n(appears when you capture)");
   image_->setObjectName("calibrationImage");
   image_->setAlignment(Qt::AlignCenter);
-  image_->setMinimumSize(480, 384);
+  image_->setMinimumSize(320, 256);
+  image_->installEventFilter(this);   // the picture follows the size of its area
   image_->setStyleSheet("background: #1c1e22; color: #999;");
 
+  auto* split = new QSplitter(Qt::Horizontal);   // draggable separator between controls and image
+  split->setObjectName("calibrationSplitter");
+  split->setChildrenCollapsible(false);
+  split->setHandleWidth(6);
+  split->addWidget(scroll);
+  split->addWidget(image_);
+  split->setStretchFactor(0, 0);   // the image takes extra space when the window grows
+  split->setStretchFactor(1, 1);
   auto* lay = new QHBoxLayout(this);
-  lay->addWidget(scroll);
-  lay->addWidget(image_, 1);
+  lay->addWidget(split);
 
   connect(captureViewBtn_, &QPushButton::clicked, this, &CalibrationWidget::captureView);
   connect(calibrateCameraBtn_, &QPushButton::clicked, this, &CalibrationWidget::calibrateCamera);
@@ -117,6 +128,9 @@ CalibrationWidget::CalibrationWidget(QWidget* parent) : QWidget(parent) {
   connect(clearPosesBtn_, &QPushButton::clicked, this, &CalibrationWidget::clearPoses);
   connect(recalibrateBtn_, &QPushButton::clicked, this, &CalibrationWidget::recalibrate);
   updateButtons();
+  const int needed = leftW->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width();
+  scroll->setMinimumWidth(needed);   // never so narrow that buttons are cut off
+  split->setSizes({qMax(needed, 480), 700});
 }
 
 CalibrationWidget::~CalibrationWidget() = default;
@@ -126,6 +140,7 @@ CalibrationSession& CalibrationWidget::session() { return *sessions_.at(sensor_.
 void CalibrationWidget::setSensor(std::shared_ptr<ISensor> sensor) {
   sensor_ = std::move(sensor);
   log_->clear();
+  picture_ = QPixmap();
   image_->setPixmap(QPixmap());
   image_->setText("Simulated camera image\n(appears when you capture)");
   if (sensor_ && !sessions_.count(sensor_.get())) {
@@ -146,7 +161,17 @@ void CalibrationWidget::log(const QString& text) {
 void CalibrationWidget::showImage(const RgbImage& img) {
   if (img.empty()) return;
   const QImage qi(img.data.data(), img.width, img.height, img.width * 3, QImage::Format_RGB888);
-  image_->setPixmap(QPixmap::fromImage(qi.copy()).scaled(image_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+  picture_ = QPixmap::fromImage(qi.copy());
+  fitImage();
+}
+
+void CalibrationWidget::fitImage() {
+  if (!picture_.isNull()) image_->setPixmap(picture_.scaled(image_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+}
+
+bool CalibrationWidget::eventFilter(QObject* o, QEvent* e) {
+  if (o == image_ && e->type() == QEvent::Resize) fitImage();
+  return QWidget::eventFilter(o, e);
 }
 
 void CalibrationWidget::updateButtons() {
@@ -266,6 +291,7 @@ void CalibrationWidget::recalibrate() {
   }
   session().resetAll();
   sensor_->setCalibrationJson("");   // the stored result is gone, too
+  picture_ = QPixmap();
   image_->setPixmap(QPixmap());
   image_->setText("Simulated camera image\n(appears when you capture)");
   log(QString::fromStdString(session().lastMessage()));

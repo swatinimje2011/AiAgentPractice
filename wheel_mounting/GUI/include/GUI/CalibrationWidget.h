@@ -1,4 +1,5 @@
 #pragma once
+#include <QPixmap>
 #include <QWidget>
 #include <map>
 #include <memory>
@@ -30,7 +31,11 @@ class CalibrationWidget : public QWidget {
  signals:
   void calibrationChanged();  ///< a new calibration result was stored in the sensor
 
+ protected:
+  bool eventFilter(QObject* o, QEvent* e) override;
+
  private:
+  void fitImage();
   CalibrationSession& session();
   void updateButtons();
   void showResults();
@@ -55,6 +60,7 @@ class CalibrationWidget : public QWidget {
   std::map<const ISensor*, Entry> sessions_;
 
   QLabel *hint_, *viewCount_, *cameraResult_, *poseCount_, *handEyeResult_, *image_;
+  QPixmap picture_;   // last camera image in full size
   QPushButton* recalibrateBtn_;
   QPushButton *captureViewBtn_, *calibrateCameraBtn_, *clearViewsBtn_;
   QPushButton *capturePoseBtn_, *calibrateHandEyeBtn_, *clearPosesBtn_;

@@ -7,6 +7,8 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QSpinBox>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabWidget>
@@ -476,6 +478,24 @@ TEST_F(CalibrationWidgetTest, ResultIsRestoredAfterARestart) {
   cal2.setSensor(back);
   EXPECT_TRUE(cal2.findChild<QLabel*>("cameraResult")->text().contains("Camera calibrated"));   // shown right after loading
   fs::remove_all(dir);
+}
+
+TEST_F(CalibrationWidgetTest, SeparatorCanBeDraggedAndTheImageFollows) {
+  connectSensor();
+  cal.resize(1200, 750);
+  cal.show();
+  btn("captureViewButton")->click();
+  auto* split = cal.findChild<QSplitter*>("calibrationSplitter");
+  auto* scroll = cal.findChild<QScrollArea*>();
+  auto* image = cal.findChild<QLabel*>("calibrationImage");
+  const int width = scroll->width(), picture = image->pixmap().width();
+  split->setSizes({width + 200, image->width() - 200});
+  QCoreApplication::processEvents();
+  EXPECT_EQ(scroll->width(), width + 200);
+  EXPECT_LT(image->pixmap().width(), picture);
+  split->setSizes({10, 2000});                       // as narrow as possible: nothing is cut off
+  QCoreApplication::processEvents();
+  EXPECT_EQ(scroll->horizontalScrollBar()->maximum(), 0);
 }
 
 // ---- Main window ----
