@@ -1,5 +1,5 @@
 #pragma once
-#include <Eigen/Core>
+#include <Eigen/Geometry>
 #include <optional>
 
 #include "Sensor/WheelSpec.h"
@@ -23,6 +23,11 @@ class SimWheelScene {
   /// (Rim width and offset are not simulated: the scene only has the wheel face.)
   void apply(const WheelSpec& spec);
 
+  /// Moves / rotates the wheel (not the car body) relative to its nominal place.
+  void setOffset(const WheelOffset& o);
+
+  Eigen::Vector3d wheelTranslation = Eigen::Vector3d::Zero();    ///< [m], sensor axes
+  Eigen::Matrix3d wheelRotation = Eigen::Matrix3d::Identity();   ///< about the wheel centre
   double wheelDistance = 0.80;   ///< sensor -> wheel face [m]
   double bodyDistance = 0.95;    ///< sensor -> car body behind the wheel [m]
   double tyreRadius = 0.33;

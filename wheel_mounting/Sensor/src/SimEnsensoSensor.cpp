@@ -6,6 +6,7 @@ namespace wm {
 
 CloudPtr SimEnsensoSensor::grabCloud() {
   if (!connected_) return nullptr;
+  std::lock_guard<std::mutex> grabLock(grabMutex_);
   const SensorParams p = params();
   SimWheelScene scene;
   {

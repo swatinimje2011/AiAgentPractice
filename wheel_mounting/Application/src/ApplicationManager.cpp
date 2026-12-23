@@ -16,14 +16,14 @@ std::string lower(std::string s) {
   return s;
 }
 
-/// Reads an ID typed by the user: whole number, 1 ... 999999. Returns the reason if it is not one.
+/// Reads an ID typed by the user: whole number, 1 ... 65535 (2 bytes in the PLC telegram). Returns the reason if it is not one.
 std::string parseId(const std::string& text, int& out) {
   const std::string t = trim(text);
   if (t.empty()) return "Please enter an ID.";
   for (char c : t)
     if (c < '0' || c > '9') return "The ID must be a whole number of 1 or more (no zero, no negative number).";
-  if (t.size() > 6) return "The ID is too large (maximum 999999).";
-  const int v = std::stoi(t);
+  const int v = t.size() > 6 ? 999999 : std::stoi(t);
+  if (v > ApplicationManager::kMaxId) return "The ID is too large (maximum 65535).";
   if (v < 1) return "The ID must be 1 or more (zero is not allowed).";
   out = static_cast<int>(v);
   return {};
@@ -68,7 +68,7 @@ ApplicationManager::AddResult ApplicationManager::restore(const AppItem& saved) 
   if (std::string err = validateName(saved.name); !err.empty()) return {nullptr, err};
   auto a = std::make_shared<AppItem>(saved);
   a->name = trim(saved.name);
-  if (a->id < 1 || findById(a->id)) a->id = idCounter_ + 1;
+  if (a->id < 1 || a->id > kMaxId || findById(a->id)) a->id = nextId();
   idCounter_ = std::max(idCounter_, a->id);
   apps_.push_back(a);
   return {a, {}};
@@ -92,6 +92,13 @@ std::shared_ptr<AppItem> ApplicationManager::find(const std::string& name) const
   const std::string key = lower(trim(name));
   for (const auto& a : apps_) if (lower(a->name) == key) return a;
   return nullptr;
+}
+
+int ApplicationManager::nextId() const {
+  if (idCounter_ < kMaxId) return idCounter_ + 1;
+  for (int id = 1; id <= kMaxId; ++id)   // the range is used up: take the smallest free number
+    if (!findById(id)) return id;
+  return 0;
 }
 
 std::string ApplicationManager::validateId(const std::string& text, const AppItem* app) const {

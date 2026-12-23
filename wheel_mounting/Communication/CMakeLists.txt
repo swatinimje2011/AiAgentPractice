@@ -3,9 +3,13 @@
 add_library(Communication STATIC
   src/CommInterfaceFactory.cpp
   src/CommInterfaceManager.cpp
+  src/PlcTelegram.cpp
+  src/ICommInterface.cpp
 )
 add_library(wm::Communication ALIAS Communication)
 target_include_directories(Communication PUBLIC include)
+find_package(Threads REQUIRED)
+target_link_libraries(Communication PUBLIC Threads::Threads)
 
 add_executable(comm_tests tests/comm_tests.cpp)
 target_link_libraries(comm_tests PRIVATE wm::Communication)

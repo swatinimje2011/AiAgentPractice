@@ -29,6 +29,8 @@ add_library(GUI STATIC
   include/GUI/AddAppDialog.h
   include/GUI/AppDetailPage.h
   include/GUI/AppTab.h
+  include/GUI/WorkflowRunner.h
+  include/GUI/WorkflowWidget.h
   src/MainWindow.cpp
   src/SensorPanel.cpp
   src/CloudView.cpp
@@ -54,6 +56,8 @@ add_library(GUI STATIC
   src/AddAppDialog.cpp
   src/AppDetailPage.cpp
   src/AppTab.cpp
+  src/WorkflowRunner.cpp
+  src/WorkflowWidget.cpp
 )
 add_library(wm::GUI ALIAS GUI)
 
@@ -70,9 +74,9 @@ if(INTERFACE_PHOTOS)
     BASE ${CMAKE_CURRENT_SOURCE_DIR}/resources/interfaces FILES ${INTERFACE_PHOTOS})
 endif()
 target_include_directories(GUI PUBLIC include)
-target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration wm::Calibration wm::Model wm::Application)
+target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration wm::Calibration wm::Model wm::Application wm::Workflow)
 
-add_executable(gui_tests tests/gui_tests.cpp tests/model_app_tests.cpp)
+add_executable(gui_tests tests/gui_tests.cpp tests/model_app_tests.cpp tests/workflow_gui_tests.cpp)
 target_link_libraries(gui_tests PRIVATE wm::GUI)
 set_target_properties(gui_tests PROPERTIES
   SUFFIX ".out"

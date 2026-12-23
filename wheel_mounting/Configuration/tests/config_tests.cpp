@@ -52,10 +52,13 @@ int main() {
     CHECK(store.saveSensors(sc));                                // put the good file back
   }
 
-  CHECK(store.saveInterfaces({{"kuka", "KUKA_1", 54600}, {"plc64", "Main PLC", 1234}}));
+  CHECK(store.saveInterfaces({{"kuka", "KUKA_1", 54600}, {"plc64", "Main PLC", 1234, "192.168.0.10"}}));
   CHECK(fs::exists(dir / "CommunicationInterface.json"));
   auto ri = store.loadInterfaces();
   CHECK(ri && ri->size() == 2 && (*ri)[0].name == "KUKA_1" && (*ri)[0].port == 54600 && (*ri)[1].port == 1234 && (*ri)[1].type == "plc64");
+  CHECK(ri && (*ri)[0].host == "127.0.0.1" && (*ri)[1].host == "192.168.0.10");
+  { std::ofstream(dir / "CommunicationInterface.json") << R"({"interfaces":[{"type":"abb","name":"Old","port":6510}]})"; }
+  CHECK(store.loadInterfaces() && (*store.loadInterfaces())[0].host == "127.0.0.1");   // older file
 
   CHECK(store.saveApp({}));
   CHECK(fs::exists(dir / "App.json"));

@@ -26,6 +26,7 @@ class ApplicationManager {
     bool ok() const { return app != nullptr; }
   };
   static constexpr std::size_t kMaxNameLength = 40;
+  static constexpr int kMaxId = 65535;  ///< an ID has 2 bytes in the PLC telegram
 
   std::string validateName(const std::string& name, const AppItem* ignore = nullptr) const;
   std::string suggestName() const;  ///< "App_1", "App_2", ... (first free)
@@ -49,7 +50,7 @@ class ApplicationManager {
   std::shared_ptr<AppItem> find(const std::string& name) const;
   std::shared_ptr<AppItem> findById(int appId) const;
 
-  /// Empty string if `text` is an acceptable App ID for `app` (a whole number >= 1 that no other App has; at most 999999),
+  /// Empty string if `text` is an acceptable App ID for `app` (a whole number >= 1 that no other App has; at most kMaxId),
   /// otherwise a user-readable reason. `app` may keep its own ID.
   std::string validateId(const std::string& text, const AppItem* app = nullptr) const;
   /// Gives `app` the ID typed in `text`. Returns an empty string on success, otherwise the reason it was refused.
@@ -59,7 +60,7 @@ class ApplicationManager {
   /// App IDs are 1, 2, 3, ... and never reused, even after the App was deleted.
   /// `idCounter` is the last one handed out (saved with the configuration).
   int idCounter() const { return idCounter_; }
-  void setIdCounter(int value) { if (value > idCounter_) idCounter_ = value; }  ///< keeps the larger value
+  void setIdCounter(int value) { if (value > idCounter_ && value <= kMaxId) idCounter_ = value; }  ///< keeps the larger value
   std::vector<std::shared_ptr<AppItem>> apps() const { return apps_; }
 
  private:
@@ -67,6 +68,7 @@ class ApplicationManager {
   static bool same(AppRef kind, const std::string& a, const std::string& b);
 
   std::vector<std::shared_ptr<AppItem>> apps_;
+  int nextId() const;  ///< ID for a new entry: counter + 1 (once 65535 is reached: the smallest free number)
   int idCounter_ = 0;
 };
 

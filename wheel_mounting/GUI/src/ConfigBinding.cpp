@@ -30,6 +30,7 @@ std::vector<std::string> ConfigBinding::restore() {
         continue;
       }
       if (r.port >= 1 && r.port <= 65535) res.item->setPort(r.port);  // otherwise keep the type's default
+      res.item->setHost(r.host);
     }
   } else if (!store_.lastError().empty()) {
     problems.push_back(store_.lastError());
@@ -90,7 +91,7 @@ std::string ConfigBinding::save() {
   if (!store_.saveSensors(sc)) return store_.lastError();
 
   std::vector<InterfaceRecord> ic;
-  for (const auto& i : interfaces_.interfaces()) ic.push_back({i->id(), i->name(), i->port()});
+  for (const auto& i : interfaces_.interfaces()) ic.push_back({i->id(), i->name(), i->port(), i->host()});
   if (!store_.saveInterfaces(ic)) return store_.lastError();
 
   ModelConfig mc;

@@ -12,11 +12,11 @@ using nlohmann::json;
 namespace {
 constexpr int kFormatVersion = 1;
 
-/// An ID stored in a file: a whole number >= 1, otherwise 0 (= missing / invalid, the manager assigns a new one).
+/// An ID stored in a file: a whole number 1 ... 65535 (2 bytes in the PLC telegram), otherwise 0 (= missing / invalid, the manager assigns a new one).
 int positiveInt(const nlohmann::json& j, const char* key) {
   if (!j.is_object() || !j.contains(key) || !j[key].is_number_integer()) return 0;
   const long long v = j[key].get<long long>();
-  return (v >= 1 && v <= 999999) ? static_cast<int>(v) : 0;
+  return (v >= 1 && v <= 65535) ? static_cast<int>(v) : 0;
 }
 }
 
@@ -108,7 +108,7 @@ bool ConfigStore::saveInterfaces(const std::vector<InterfaceRecord>& v) {
   json j;
   j["version"] = kFormatVersion;
   j["interfaces"] = json::array();
-  for (const auto& i : v) j["interfaces"].push_back({{"type", i.type}, {"name", i.name}, {"port", i.port}});
+  for (const auto& i : v) j["interfaces"].push_back({{"type", i.type}, {"name", i.name}, {"port", i.port}, {"host", i.host}});
   return writeFile(kInterfaceFile, j.dump(2));
 }
 
@@ -119,7 +119,8 @@ std::optional<std::vector<InterfaceRecord>> ConfigStore::loadInterfaces() {
     const json j = json::parse(*text);
     std::vector<InterfaceRecord> out;
     for (const auto& e : j.at("interfaces"))
-      out.push_back({e.at("type").get<std::string>(), e.at("name").get<std::string>(), e.at("port").get<int>()});
+      out.push_back({e.at("type").get<std::string>(), e.at("name").get<std::string>(), e.at("port").get<int>(),
+                     e.value("host", "127.0.0.1")});
     return out;
   } catch (const std::exception& e) {
     quarantine(kInterfaceFile, e.what());

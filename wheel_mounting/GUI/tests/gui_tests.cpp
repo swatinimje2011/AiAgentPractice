@@ -31,9 +31,11 @@
 #include "GUI/CalibrationWidget.h"
 #include "GUI/CaptureWidget.h"
 #include "GUI/ConfigBinding.h"
+#include "../../Communication/tests/FakePlc.h"
 #include "GUI/CommunicationDetailPage.h"
 #include "GUI/CommunicationTab.h"
 #include "GUI/LiveViewTab.h"
+#include "GUI/WorkflowRunner.h"
 #include "GUI/SensorDetailPage.h"
 #include "GUI/SensorImages.h"
 #include "GUI/InterfaceImages.h"
@@ -41,6 +43,7 @@
 #include "GUI/SensorTab.h"
 #include "Sensor/SensorManager.h"
 
+int workflowGuiTests();   // tests/workflow_gui_tests.cpp
 int modelAppGuiTests();   // tests/model_app_tests.cpp
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
@@ -109,21 +112,30 @@ int main(int argc, char** argv) {
   wm::SensorManager lm;
   auto s1 = lm.add("sim_ensenso", "Ensenso_1").sensor;
   auto s2 = lm.add("sim_ensenso", "Ensenso_2").sensor;
-  wm::LiveViewTab live(lm);
-  auto* liveCombo = live.findChild<QComboBox*>();
-  CHECK(liveCombo->count() == 0);                  // nothing connected yet
-  s2->connect();
-  live.refresh();
-  CHECK(liveCombo->count() == 1 && liveCombo->itemText(0) == "Ensenso_2");
-  s1->connect();
-  live.refresh();
-  CHECK(liveCombo->count() == 2);
-  s2->disconnect();
-  live.refresh();
-  CHECK(liveCombo->count() == 1 && liveCombo->itemText(0) == "Ensenso_1");
-  s1->disconnect();
-  live.refresh();
-  CHECK(liveCombo->count() == 0);
+  {
+    wm::CommInterfaceManager li;
+    wm::ModelManager lmo;
+    wm::ApplicationManager la;
+    wm::WorkflowRunner lr(li, la, lmo, lm);
+    wm::LiveViewTab live(lm, li, lr);
+    auto* listed = live.findChild<QLabel*>("connectedSensors");
+    CHECK(listed->text().contains("No sensor connected"));
+    s2->connect();
+    live.refresh();
+    CHECK(listed->text().contains("Ensenso_2") && !listed->text().contains("Ensenso_1"));
+    s1->connect();
+    live.refresh();
+    CHECK(listed->text().contains("Ensenso_2 (ID 2)") && listed->text().contains("Ensenso_1 (ID 1)"));
+    CHECK(live.findChild<QLabel*>("scanTitle")->text() == "No scan yet");   // a connected sensor alone shows no 3D data
+    lm.rename(s2, "Roof Camera");
+    live.refresh();
+    CHECK(listed->text().contains("Roof Camera"));
+    lm.rename(s2, "Ensenso_2");
+    s2->disconnect();
+    s1->disconnect();
+    live.refresh();
+    CHECK(listed->text().contains("No sensor connected"));
+  }
 
   // ---- Detail page Connect/Disconnect button ----
   wm::SensorDetailPage detail(lm);
@@ -505,7 +517,7 @@ int main(int argc, char** argv) {
       CHECK(cpages->currentIndex() == 1);
       auto* page = ctab.findChild<wm::CommunicationDetailPage*>();
       auto* port = page->findChild<QSpinBox*>("portSpinBox");
-      CHECK(port->value() == 502);
+      CHECK(port->value() == 2000);
       bool nameShown = false;
       for (auto* l : page->findChildren<QLabel*>()) if (l->text() == "Main PLC") nameShown = true;
       CHECK(nameShown);
@@ -525,6 +537,19 @@ int main(int argc, char** argv) {
         return QColor();
       };
       const QColor before = dotImage();
+      int emptyPort = 0;
+      { FakePlc gone; emptyPort = gone.port(); }
+      port->setValue(emptyPort);                         // no PLC there: a message, and it stays disconnected
+      QString message;
+      QTimer::singleShot(0, [&message] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) { message = box->text(); box->accept(); }
+      });
+      toggle->click();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      CHECK(message.contains("No PLC / robot answers") && !im.find("Main PLC")->isConnected() && toggle->text() == "Connect");
+      CHECK(dotImage() == before && port->isEnabled());
+      FakePlc fake;
+      port->setValue(fake.port());
       toggle->click();
       CHECK(im.find("Main PLC")->isConnected() && toggle->text() == "Disconnect");
       CHECK(!port->isEnabled());                         // port locked while connected
@@ -534,6 +559,7 @@ int main(int argc, char** argv) {
       CHECK(!im.find("Main PLC")->isConnected() && toggle->text() == "Connect" && port->isEnabled());
       QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
       CHECK(dotImage() == before);
+      port->setValue(1234);
 
       // name is editable and validated
       auto* nameEdit = page->findChild<QLineEdit*>("nameEdit");
@@ -594,15 +620,7 @@ int main(int argc, char** argv) {
     auto r2 = rm.add("sim_ensenso", "Ensenso_2").sensor;
     r2->connect();
     r1->connect();
-
-    // Live View keeps showing the same sensor when it is renamed
-    wm::LiveViewTab lv(rm);
-    auto* lvCombo = lv.findChild<QComboBox*>();
-    lv.refresh();
-    lvCombo->setCurrentIndex(lvCombo->findText("Ensenso_2"));
     rm.rename(r2, "Roof Camera");
-    lv.refresh();
-    CHECK(lvCombo->currentText() == "Roof Camera" && lvCombo->count() == 2);
 
     // Detail page: validated, editable name
     wm::SensorDetailPage page(rm);
@@ -750,6 +768,7 @@ int main(int argc, char** argv) {
   CHECK(tm.sensors().empty() && table2->rowCount() == 0);
 
   failures += modelAppGuiTests();
+  failures += workflowGuiTests();
   std::printf("%s\n", failures ? "GUI TESTS FAILED" : "GUI TESTS PASSED");
   return failures ? 1 : 0;
 }

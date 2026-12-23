@@ -20,6 +20,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "../../Communication/tests/FakePlc.h"
 #include "GUI/AddAppDialog.h"
 #include "GUI/AddModelDialog.h"
 #include "GUI/AppDetailPage.h"
@@ -250,7 +251,9 @@ int modelAppGuiTests() {
     acceptDialogLater();
     buttonWithText(&w, "Add Interface...")->click();               // KUKA_1
     CHECK(w.commManager().find("KUKA_1") != nullptr);
-    w.commManager().find("KUKA_1")->connect();                    // only connected interfaces are offered to an App
+    FakePlc robot;
+    w.commManager().find("KUKA_1")->setPort(robot.port());
+    CHECK(w.commManager().find("KUKA_1")->connect());             // only connected interfaces are offered to an App
     const_cast<CommInterfaceManager&>(w.commManager()).add("abb", "ABB_1");   // not connected
 
     nav->setCurrentRow(4);

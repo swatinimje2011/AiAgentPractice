@@ -52,7 +52,7 @@ int main() {
 
   {  // the user can change the ID: whole number >= 1 that no other App has
     CHECK(m.validateId("1", a.app.get()).empty() && !m.validateId("3", a.app.get()).empty());   // 3 = App_1; 2 was deleted with Mount_Rear
-    for (const char* bad : {"", "  ", "0", "00", "-1", "-0", "+3", "1.5", "abc", "1e3", "12 3", "1000000", "99999999999"})
+    for (const char* bad : {"", "  ", "0", "00", "-1", "-0", "+3", "1.5", "abc", "1e3", "12 3", "65536", "1000000", "99999999999"})
       CHECK(!m.validateId(bad, a.app.get()).empty());
     CHECK(!m.changeId(a.app, "0").empty() && !m.changeId(a.app, "-5").empty() && !m.changeId(a.app, "3").empty() && a.app->id == 1);
     CHECK(m.changeId(a.app, " 7 ").empty() && a.app->id == 7 && m.findById(7) == a.app && !m.findById(1));

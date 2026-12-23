@@ -21,14 +21,14 @@ std::string lower(std::string s) {
   return s;
 }
 
-/// Reads an ID typed by the user: whole number, 1 ... 999999. Returns the reason if it is not one.
+/// Reads an ID typed by the user: whole number, 1 ... 65535 (2 bytes in the PLC telegram). Returns the reason if it is not one.
 std::string parseId(const std::string& text, int& out) {
   const std::string t = trim(text);
   if (t.empty()) return "Please enter an ID.";
   for (char c : t)
     if (c < '0' || c > '9') return "The ID must be a whole number of 1 or more (no zero, no negative number).";
-  if (t.size() > 6) return "The ID is too large (maximum 999999).";
-  const int v = std::stoi(t);
+  const int v = t.size() > 6 ? 999999 : std::stoi(t);
+  if (v > SensorManager::kMaxId) return "The ID is too large (maximum 65535).";
   if (v < 1) return "The ID must be 1 or more (zero is not allowed).";
   out = static_cast<int>(v);
   return {};
@@ -87,6 +87,13 @@ SensorManager::AddResult SensorManager::add(const std::string& typeId, const std
   return restore(typeId, name, "");
 }
 
+int SensorManager::nextId() const {
+  if (idCounter_ < kMaxId) return idCounter_ + 1;
+  for (int id = 1; id <= kMaxId; ++id)   // the range is used up: take the smallest free number
+    if (!findById(id)) return id;
+  return 0;
+}
+
 std::string SensorManager::validateId(const std::string& text, const ISensor* sensor) const {
   int id = 0;
   if (std::string err = parseId(text, id); !err.empty()) return err;
@@ -134,7 +141,7 @@ SensorManager::AddResult SensorManager::restore(const std::string& typeId, const
   s->setName(trim(name));
   s->setSerialNumber(finalSerial);
   // Sensor ID: keep a valid, unused stored one; otherwise hand out the next number.
-  if (sensorId < 1 || findById(sensorId)) sensorId = idCounter_ + 1;
+  if (sensorId < 1 || sensorId > kMaxId || findById(sensorId)) sensorId = nextId();
   idCounter_ = std::max(idCounter_, sensorId);
   s->setSensorId(sensorId);
 

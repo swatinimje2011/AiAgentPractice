@@ -19,6 +19,7 @@ class SensorManager {
   };
 
   static constexpr std::size_t kMaxNameLength = 40;
+  static constexpr int kMaxId = 65535;  ///< an ID has 2 bytes in the PLC telegram
 
   /// Empty string if the name is acceptable, otherwise a user-readable reason.
   /// `ignore`: an existing sensor whose own name may be kept (used when renaming it).
@@ -45,11 +46,11 @@ class SensorManager {
   /// Sensor IDs are 1, 2, 3, ... and never reused, even after the sensor was deleted.
   /// `idCounter` is the last one handed out (saved with the configuration).
   int idCounter() const { return idCounter_; }
-  void setIdCounter(int value) { if (value > idCounter_) idCounter_ = value; }  ///< keeps the larger value
+  void setIdCounter(int value) { if (value > idCounter_ && value <= kMaxId) idCounter_ = value; }  ///< keeps the larger value
   std::shared_ptr<ISensor> findById(int sensorId) const;
 
   /// Empty string if `text` is an acceptable Sensor ID for `sensor` (a whole number >= 1 that no other
-  /// sensor has; at most 999999), otherwise a user-readable reason. `sensor` may keep its own ID.
+  /// sensor has; at most kMaxId), otherwise a user-readable reason. `sensor` may keep its own ID.
   std::string validateId(const std::string& text, const ISensor* sensor = nullptr) const;
   /// Gives `sensor` the ID typed in `text`. Returns an empty string on success, otherwise the reason it was refused.
   /// The ID counter moves up when needed, so automatic IDs never collide with a chosen one.
@@ -67,6 +68,7 @@ class SensorManager {
  private:
   std::vector<std::shared_ptr<ISensor>> sensors_;
   std::map<std::string, int> serialCounters_;  // per serial prefix
+  int nextId() const;  ///< ID for a new entry: counter + 1 (once 65535 is reached: the smallest free number)
   int idCounter_ = 0;
 };
 

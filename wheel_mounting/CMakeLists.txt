@@ -16,7 +16,9 @@ add_subdirectory(Configuration)
 add_subdirectory(Calibration)
 add_subdirectory(Model)
 add_subdirectory(Application)
+add_subdirectory(Workflow)
 if(BUILD_GUI)
   add_subdirectory(GUI)
+  add_subdirectory(PlcSimulator)   # second program: plays the PLC
   add_subdirectory(App)   # thin executable that wires the modules together
 endif()

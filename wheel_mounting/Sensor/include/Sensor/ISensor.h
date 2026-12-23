@@ -49,6 +49,8 @@ class ISensor {
 
   /// Tells a simulated sensor which wheel is in front of it. Real sensors ignore it (they see the real wheel).
   virtual void setWheelUnderTest(const WheelSpec&) {}
+  /// Moves the simulated wheel away from its nominal place (default = nominal). Real sensors ignore it.
+  virtual void setWheelOffset(const WheelOffset&) {}
 
   virtual bool connect() = 0;
   virtual void disconnect() = 0;

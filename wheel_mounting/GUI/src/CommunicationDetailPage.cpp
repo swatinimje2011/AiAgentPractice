@@ -8,13 +8,15 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 #include "Communication/CommInterfaceManager.h"
+#include "GUI/WorkflowWidget.h"
 
 namespace wm {
 
-CommunicationDetailPage::CommunicationDetailPage(CommInterfaceManager& manager, QWidget* parent)
+CommunicationDetailPage::CommunicationDetailPage(CommInterfaceManager& manager, WorkflowRunner* runner, QWidget* parent)
     : QWidget(parent), manager_(manager) {
   auto* back = new QPushButton("< Back to interfaces");
   title_ = new QLabel;
@@ -40,6 +42,10 @@ CommunicationDetailPage::CommunicationDetailPage(CommInterfaceManager& manager, 
   port_->setObjectName("portSpinBox");
   port_->setRange(1, 65535);
 
+  host_ = new QLineEdit;
+  host_->setObjectName("hostEdit");
+  host_->setToolTip("IPv4 address of the PLC / robot. 127.0.0.1 = this computer (PLC Simulator)");
+
   auto* box = new QGroupBox("Overview");
   auto* form = new QFormLayout(box);
   form->addRow("Name:", name_);
@@ -47,18 +53,29 @@ CommunicationDetailPage::CommunicationDetailPage(CommInterfaceManager& manager, 
   form->addRow("Type:", type_);
   form->addRow("Description:", description_);
   form->addRow("Status:", status_);
+  form->addRow("IP address:", host_);
   form->addRow("Port:", port_);
 
   auto* lay = new QVBoxLayout(this);
   lay->addLayout(top);
-  lay->addWidget(box);
-  lay->addWidget(toggleBtn_);
-  lay->addStretch(1);
+  auto* properties = new QWidget;
+  auto* propsLay = new QVBoxLayout(properties);
+  propsLay->addWidget(box);
+  propsLay->addWidget(toggleBtn_);
+  propsLay->addStretch(1);
+  tabs_ = new QTabWidget;
+  tabs_->addTab(properties, "Properties");
+  if (runner) {
+    workflow_ = new WorkflowWidget(*runner);
+    tabs_->addTab(workflow_, "Workflow");
+  }
+  lay->addWidget(tabs_, 1);
 
   connect(back, &QPushButton::clicked, this, &CommunicationDetailPage::backRequested);
   connect(toggleBtn_, &QPushButton::clicked, this, &CommunicationDetailPage::onToggleConnection);
   connect(name_, &QLineEdit::textEdited, this, &CommunicationDetailPage::onNameEdited);
   connect(name_, &QLineEdit::editingFinished, this, &CommunicationDetailPage::onNameFinished);
+  connect(host_, &QLineEdit::editingFinished, this, &CommunicationDetailPage::onHostFinished);
   connect(port_, &QSpinBox::valueChanged, this, [this](int v) {
     if (!item_) return;
     item_->setPort(v);
@@ -80,6 +97,8 @@ void CommunicationDetailPage::showInterface(std::shared_ptr<ICommInterface> item
     QSignalBlocker block(port_);  // loading the stored value is not an edit
     port_->setValue(item_->port());
   }
+  host_->setText(QString::fromStdString(item_->host()));
+  if (workflow_) workflow_->setInterface(item_);
   updateState();
 }
 
@@ -89,6 +108,9 @@ void CommunicationDetailPage::updateState() {
                       : "<span style='color:#dc3545;'>&#9679; Disconnected</span>");
   toggleBtn_->setText(on ? "Disconnect" : "Connect");
   port_->setEnabled(!on);  // the port of a live connection can't be changed
+  host_->setEnabled(!on);
+  if (item_ && !item_->linkError().empty())
+    status_->setText(status_->text() + " - " + QString::fromStdString(item_->linkError()).toHtmlEscaped());
   port_->setToolTip(on ? "Disconnect to change the port" : QString());
 }
 
@@ -97,10 +119,21 @@ void CommunicationDetailPage::onToggleConnection() {
   if (item_->isConnected()) {
     item_->disconnect();
   } else if (!item_->connect()) {
-    QMessageBox::warning(this, "Connect", "Could not connect to " + QString::fromStdString(item_->name()));
+    QMessageBox::warning(this, "Connect", "Could not connect to " + QString::fromStdString(item_->name()) + ".\n" +
+                                              QString::fromStdString(item_->linkError()) +
+                                              ".\n\nStart the PLC / robot (or the PLC Simulator) first and check IP address and port.");
   }
   updateState();
   emit connectionChanged();
+}
+
+// Enter / focus lost: apply a valid address, revert an invalid one.
+void CommunicationDetailPage::onHostFinished() {
+  if (!item_) return;
+  const std::string before = item_->host();
+  item_->setHost(host_->text().trimmed().toStdString());
+  host_->setText(QString::fromStdString(item_->host()));
+  if (item_->host() != before) emit portChanged();
 }
 
 // While typing: show why the name would be refused (nothing is applied yet).

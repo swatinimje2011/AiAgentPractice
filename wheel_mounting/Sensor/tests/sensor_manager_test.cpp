@@ -82,7 +82,7 @@ int main() {
   {  // the user can change the ID: whole number >= 1 that no other sensor has
     CHECK(m.validateId("1", a.sensor.get()).empty());                       // keeping its own ID is fine
     CHECK(!m.validateId("2", a.sensor.get()).empty());                      // used by Rear Camera
-    for (const char* bad : {"", "  ", "0", "00", "-1", "-0", "+3", "1.5", "abc", "1e3", "12 3", "1000000", "99999999999"})
+    for (const char* bad : {"", "  ", "0", "00", "-1", "-0", "+3", "1.5", "abc", "1e3", "12 3", "65536", "1000000", "99999999999"})
       CHECK(!m.validateId(bad, a.sensor.get()).empty());
     CHECK(!m.changeId(a.sensor, "0").empty() && !m.changeId(a.sensor, "-5").empty() && !m.changeId(a.sensor, "2").empty());
     CHECK(a.sensor->sensorId() == 1);                                       // refused: unchanged
@@ -92,8 +92,10 @@ int main() {
     CHECK(m.add("sim_ensenso", "After 50").sensor->sensorId() == 51);
     CHECK(!m.changeId(nullptr, "5").empty());
     m.remove("After 50");
-    CHECK(m.changeId(a.sensor, "999999").empty() && a.sensor->sensorId() == 999999);
-    CHECK(!m.changeId(a.sensor, "1000000").empty() && a.sensor->sensorId() == 999999);
+    CHECK(m.changeId(a.sensor, "65535").empty() && a.sensor->sensorId() == 65535);
+    CHECK(!m.changeId(a.sensor, "65536").empty() && a.sensor->sensorId() == 65535);
+    CHECK(m.add("sim_ensenso", "Wrapped").sensor->sensorId() == 1);         // range used up: smallest free number
+    m.remove("Wrapped");
     CHECK(m.changeId(a.sensor, "1").empty());
   }
   {

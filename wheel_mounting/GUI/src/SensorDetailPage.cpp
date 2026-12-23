@@ -37,7 +37,7 @@ SensorDetailPage::SensorDetailPage(SensorManager& manager, QWidget* parent)
   serial_ = new QLabel;
   sensorId_ = new QLineEdit;
   sensorId_->setObjectName("sensorIdEdit");
-  sensorId_->setMaxLength(6);
+  sensorId_->setMaxLength(5);
   sensorId_->setMaximumWidth(120);
   idError_ = new QLabel;
   idError_->setObjectName("idError");

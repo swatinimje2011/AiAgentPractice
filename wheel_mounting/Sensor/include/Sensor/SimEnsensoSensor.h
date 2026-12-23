@@ -28,6 +28,11 @@ class SimEnsensoSensor : public ISensor {
     scene_.apply(s);
   }
 
+  void setWheelOffset(const WheelOffset& o) override {
+    std::lock_guard<std::mutex> l(sceneMutex_);
+    scene_.setOffset(o);
+  }
+
   bool connect() override { connected_ = true; return true; }
   void disconnect() override { connected_ = false; }
   bool isConnected() const override { return connected_; }
@@ -37,6 +42,7 @@ class SimEnsensoSensor : public ISensor {
   std::atomic<bool> connected_{false};  // read by the acquisition thread
   std::mutex sceneMutex_;
   SimWheelScene scene_;
+  std::mutex grabMutex_;                 // Live View and the PLC workflow may grab at the same time
   std::mt19937 rng_{42};
 
   // Reduced from 1280x1024 so the software preview stays fluid.

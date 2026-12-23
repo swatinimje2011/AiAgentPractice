@@ -48,7 +48,7 @@ AppDetailPage::AppDetailPage(ApplicationManager& apps, ModelManager& models, Sen
   nameError_->setStyleSheet("color: #c0392b;");
   appId_ = new QLineEdit;
   appId_->setObjectName("appIdEdit");
-  appId_->setMaxLength(6);
+  appId_->setMaxLength(5);
   appId_->setMaximumWidth(120);
   idError_ = new QLabel;
   idError_->setObjectName("idError");

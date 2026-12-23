@@ -13,13 +13,24 @@ void SimWheelScene::apply(const WheelSpec& s) {
   tyreRadius = s.rimDiameterInch * kInch / 2.0 + 0.10;   // rim + about 10 cm of tyre side wall
 }
 
+void SimWheelScene::setOffset(const WheelOffset& o) {
+  constexpr double kDeg = M_PI / 180.0;
+  wheelTranslation = Eigen::Vector3d(o.xMm, o.yMm, o.zMm) / 1000.0;
+  wheelRotation = (Eigen::AngleAxisd(o.yawDeg * kDeg, Eigen::Vector3d::UnitZ()) *
+                   Eigen::AngleAxisd(o.pitchDeg * kDeg, Eigen::Vector3d::UnitY()) *
+                   Eigen::AngleAxisd(o.rollDeg * kDeg, Eigen::Vector3d::UnitX())).toRotationMatrix();
+}
+
 std::optional<SimWheelScene::Hit> SimWheelScene::raycast(const Eigen::Vector3d& dir) const {
   if (dir.z() <= 1e-6) return std::nullopt;
 
-  // Wheel face (plane z = wheelDistance), with holes.
-  {
-    const double t = wheelDistance / dir.z();
-    const double x = dir.x() * t, y = dir.y() * t;
+  // Wheel face with holes: intersect the ray with the plane z = 0 of the wheel's own frame.
+  const Eigen::Vector3d centre = Eigen::Vector3d(0, 0, wheelDistance) + wheelTranslation;
+  const Eigen::Vector3d o = wheelRotation.transpose() * -centre;
+  const Eigen::Vector3d d = wheelRotation.transpose() * dir;
+  if (d.z() > 1e-6) {
+    const double t = -o.z() / d.z();
+    const double x = o.x() + d.x() * t, y = o.y() + d.y() * t;
     const double r = std::hypot(x, y);
     bool solid = r <= tyreRadius && r >= boreRadius;
     if (solid) {

@@ -10,6 +10,7 @@
 #include "GUI/LiveViewTab.h"
 #include "GUI/ModelTab.h"
 #include "GUI/SensorTab.h"
+#include "GUI/WorkflowRunner.h"
 
 namespace wm {
 
@@ -22,8 +23,9 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   const auto problems = binding_.restore();
 
   sensorTab_ = new SensorTab(manager_);
-  liveTab_ = new LiveViewTab(manager_);
-  commTab_ = new CommunicationTab(commManager_);
+  workflow_ = new WorkflowRunner(commManager_, appManager_, modelManager_, manager_, this);
+  liveTab_ = new LiveViewTab(manager_, commManager_, *workflow_);
+  commTab_ = new CommunicationTab(commManager_, workflow_);
   modelTab_ = new ModelTab(modelManager_, manager_, appManager_);
   appTab_ = new AppTab(appManager_, modelManager_, manager_, commManager_);
 
@@ -62,6 +64,9 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   connect(sensorTab_, &SensorTab::sensorsChanged, modelTab_, &ModelTab::refresh);          // sensor names in the model list
   connect(sensorTab_, &SensorTab::sensorsChanged, appTab_, &AppTab::onSensorsChanged);     // renamed / removed sensors
   connect(commTab_, &CommunicationTab::interfacesChanged, appTab_, &AppTab::onInterfacesChanged);
+  connect(commTab_, &CommunicationTab::interfacesChanged, liveTab_, &LiveViewTab::refresh);
+  connect(commTab_, &CommunicationTab::interfacesChanged, workflow_, &WorkflowRunner::poll);   // connected / removed: react now
+  connect(workflow_, &WorkflowRunner::connectionLost, commTab_, &CommunicationTab::onConnectionLost);
   connect(modelTab_, &ModelTab::modelsChanged, this, &MainWindow::persist);
   connect(modelTab_, &ModelTab::modelsChanged, appTab_, &AppTab::refresh);                  // a model was removed / discarded
   connect(appTab_, &AppTab::appsChanged, this, &MainWindow::persist);
@@ -70,7 +75,6 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
     // Window headline follows the selected page.
     static const char* const kTitles[] = {"Live View", "Sensor Setup", "Communication Interface Setup", "Model Setup", "App Setup"};
     setWindowTitle(QString("Automatic Wheel Mounting - ") + kTitles[row]);
-    liveTab_->setActive(pages_->widget(row) == liveTab_);  // stream only while visible
   });
   nav_->setCurrentRow(0);
 

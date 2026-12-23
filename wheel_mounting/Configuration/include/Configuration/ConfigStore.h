@@ -24,6 +24,7 @@ struct InterfaceRecord {
   std::string type;  ///< e.g. "kuka"
   std::string name;
   int port = 0;
+  std::string host = "127.0.0.1";   ///< IPv4 address of the PLC / robot
 };
 struct ModelRecord {
   std::string id, name;

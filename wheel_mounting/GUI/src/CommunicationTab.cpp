@@ -17,7 +17,7 @@
 
 namespace wm {
 
-CommunicationTab::CommunicationTab(CommInterfaceManager& manager, QWidget* parent)
+CommunicationTab::CommunicationTab(CommInterfaceManager& manager, WorkflowRunner* runner, QWidget* parent)
     : QWidget(parent), manager_(manager) {
   auto* add = new QPushButton("Add Interface...");
   add->setObjectName("addInterfaceButton");
@@ -36,7 +36,7 @@ CommunicationTab::CommunicationTab(CommInterfaceManager& manager, QWidget* paren
   ovLay->addWidget(add, 0, Qt::AlignLeft);
   ovLay->addWidget(tiles_, 1);
 
-  detail_ = new CommunicationDetailPage(manager_);
+  detail_ = new CommunicationDetailPage(manager_, runner);
   pages_ = new QStackedWidget;
   pages_->addWidget(overview);
   pages_->addWidget(detail_);
@@ -83,6 +83,12 @@ void CommunicationTab::showDetail(const QString& name) {
   if (!i) return;
   detail_->showInterface(i);
   pages_->setCurrentIndex(1);
+}
+
+void CommunicationTab::onConnectionLost() {
+  refresh();
+  detail_->updateState();
+  emit interfacesChanged();
 }
 
 void CommunicationTab::showOverview() { pages_->setCurrentIndex(0); }

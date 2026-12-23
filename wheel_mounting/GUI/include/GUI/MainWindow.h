@@ -20,6 +20,7 @@ class CommunicationTab;
 class LiveViewTab;
 class ModelTab;
 class SensorTab;
+class WorkflowRunner;
 
 /// Top-level window: owns the sensors, interfaces, models and apps; the left sidebar switches between the pages.
 class MainWindow : public QMainWindow {
@@ -43,6 +44,7 @@ class MainWindow : public QMainWindow {
   ApplicationManager appManager_;
   ConfigStore store_;
   ConfigBinding binding_;
+  WorkflowRunner* workflow_;   // answers the PLC / robot, whatever page is shown
   QSplitter* splitter_;    // draggable separator between sidebar and page
   QListWidget* nav_;       // left sidebar: Live View / Sensor / Communication Interface / Model / App
   QStackedWidget* pages_;  // page for the selected sidebar entry

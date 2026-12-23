@@ -1,52 +1,49 @@
 #pragma once
-#include <QElapsedTimer>
 #include <QWidget>
+#include <map>
 #include <memory>
 
+#include "Communication/ICommInterface.h"
 #include "Sensor/ISensor.h"
 
-class QComboBox;
 class QLabel;
-class QThread;
+class QVBoxLayout;
 
 namespace wm {
 
-class AcquisitionWorker;
 class CloudView;
+class CommInterfaceManager;
 class SensorManager;
+class WorkflowRunner;
 
-/// "Live View" tab: shows the data of one *connected* sensor. No configuration here -
-/// sensors are added, connected and configured on the Sensor tab.
+/// "Live View" page: what is going on right now. Tiles with the connected sensors, the connected communication
+/// interfaces, the number of runs since the application was started and the live state of each PLC / robot; below them the scan, which only appears once the PLC / robot
+/// has triggered one and disappears when the next job starts (Reset, Ready, Prepare).
 class LiveViewTab : public QWidget {
   Q_OBJECT
  public:
-  explicit LiveViewTab(SensorManager& manager, QWidget* parent = nullptr);
-  ~LiveViewTab() override;
+  LiveViewTab(SensorManager& sensors, CommInterfaceManager& interfaces, WorkflowRunner& runner, QWidget* parent = nullptr);
 
  public slots:
-  void refresh();            ///< call when sensors were added / connected / disconnected
-  void setActive(bool on);   ///< stream only while this tab is visible
+  void refresh();   ///< call when sensors or interfaces changed; follows the workflow by itself
 
- private slots:
-  void onCloud(wm::CloudPtr cloud);
+ protected:
+  void showEvent(QShowEvent* e) override;
 
  private:
-  void updateStreaming();
-  void startStreaming(std::shared_ptr<ISensor> s);
-  void stopStreaming();
+  void refreshStatus();
+  void refreshScan();
+  QWidget* statusOf(const std::shared_ptr<ICommInterface>& item);
 
-  SensorManager& manager_;
-  QComboBox* combo_;
-  QLabel* status_;
+  SensorManager& sensors_;
+  CommInterfaceManager& interfaces_;
+  WorkflowRunner& runner_;
+  QLabel *sensorsTitle_, *sensorsText_, *interfacesTitle_, *interfacesText_, *scanTitle_, *runs_, *runsDetail_;
+  QVBoxLayout* statusLay_;
+  QWidget* statusList_ = nullptr;   // rebuilt on every change
   CloudView* view_;
-
-  std::shared_ptr<ISensor> selected_;  // remembered by identity, so a rename keeps the selection
-  bool active_ = false;
-  std::shared_ptr<ISensor> current_;  // sensor being streamed
-  QThread* thread_ = nullptr;
-  AcquisitionWorker* worker_ = nullptr;
-  int frames_ = 0;
-  QElapsedTimer clock_;
+  std::map<const ICommInterface*, CloudPtr> scans_;   // last scan seen per interface
+  CloudPtr shown_;
 };
 
 }  // namespace wm

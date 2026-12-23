@@ -12,4 +12,11 @@ struct WheelSpec {
   double centreBoreMm = 66.5;
 };
 
+/// Where the simulated wheel is, relative to its nominal place in front of the sensor (sensor axes: +z = viewing
+/// direction). Rotation about the wheel centre, R = Rz(yaw) * Ry(pitch) * Rx(roll); yaw turns the wheel on its axle.
+struct WheelOffset {
+  double xMm = 0, yMm = 0, zMm = 0;
+  double yawDeg = 0, pitchDeg = 0, rollDeg = 0;
+};
+
 }  // namespace wm
