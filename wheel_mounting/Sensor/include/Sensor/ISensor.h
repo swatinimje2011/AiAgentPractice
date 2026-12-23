@@ -37,6 +37,10 @@ class ISensor {
   void setName(std::string n) { std::lock_guard<std::mutex> l(m_); name_ = std::move(n); }
   std::string serialNumber() const { std::lock_guard<std::mutex> l(m_); return serial_; }
   void setSerialNumber(std::string s) { std::lock_guard<std::mutex> l(m_); serial_ = std::move(s); }
+  /// Sensor ID: a whole number >= 1, unique per SensorManager, never reused (0 = not assigned yet).
+  /// setSensorId ignores values below 1, so a sensor never carries a zero or negative ID.
+  int sensorId() const { std::lock_guard<std::mutex> l(m_); return sensorId_; }
+  void setSensorId(int id) { if (id >= 1) { std::lock_guard<std::mutex> l(m_); sensorId_ = id; } }
 
   /// Calibration result stored with the sensor as opaque JSON text (the Calibration module writes/reads it).
   /// Empty = not calibrated.
@@ -66,6 +70,7 @@ class ISensor {
   mutable std::mutex m_;
   SensorParams p_;
   std::string name_, serial_, calibration_;
+  int sensorId_ = 0;
 };
 
 }  // namespace wm

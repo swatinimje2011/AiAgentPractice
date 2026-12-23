@@ -7,6 +7,7 @@
 #include "Sensor/ISensor.h"
 
 class QComboBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -30,7 +31,8 @@ SensorReadiness sensorReadiness(const ISensor* sensor);   ///< null sensor: not 
 
 /// Embedded page of one model with two tabs:
 ///   Properties - editable name and Wheel Data (until captured), capture info, "Discard capture"
-///   Capture    - choose the sensor (only connected + calibrated sensors are listed), Capture (only for a connected + calibrated sensor), preview, Save Model
+///   Capture    - choose the sensor (only connected + calibrated sensors are listed), Capture, preview, Save Model.
+///                Once the model is valid (captured) the sensor is fixed: it is shown, not selectable.
 class ModelDetailPage : public QWidget {
   Q_OBJECT
  public:
@@ -68,7 +70,8 @@ class ModelDetailPage : public QWidget {
   WheelDataForm* wheelForm_;
   QPushButton *discardBtn_, *captureBtn_, *saveBtn_;
   QComboBox* sensorCombo_;
-  QLabel *connDot_, *calDot_, *hint_;
+  QLabel *connDot_, *calDot_, *hint_, *capturedSensor_;
+  QFormLayout* capForm_;
   CloudView* view_;
 };
 

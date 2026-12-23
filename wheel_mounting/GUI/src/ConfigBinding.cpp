@@ -6,10 +6,16 @@ std::vector<std::string> ConfigBinding::restore() {
   std::vector<std::string> problems;
 
   if (auto saved = store_.loadSensors()) {
+    sensors_.setIdCounter(saved->idCounter);  // first, so a replaced ID never reuses a deleted sensor's ID
     for (const auto& r : saved->sensors) {
-      const auto res = sensors_.restore(r.type, r.name, r.serial);
+      const auto res = sensors_.restore(r.type, r.name, r.serial, r.sensorId);
       if (!res.ok()) problems.push_back("Sensor '" + r.name + "' skipped: " + res.error);
-      else res.sensor->setCalibrationJson(r.calibration);
+      else {
+        res.sensor->setCalibrationJson(r.calibration);
+        if (r.sensorId != 0 && res.sensor->sensorId() != r.sensorId)
+          problems.push_back("Sensor '" + r.name + "': its Sensor ID " + std::to_string(r.sensorId) +
+                             " was already used; it now has ID " + std::to_string(res.sensor->sensorId()) + ".");
+      }
     }
     sensors_.setSerialCounters(saved->serialCounters);
   } else if (!store_.lastError().empty()) {
@@ -48,8 +54,9 @@ std::vector<std::string> ConfigBinding::restore() {
   }
 
   if (auto saved = store_.loadApplications()) {
-    for (const auto& r : *saved) {
-      AppItem a{r.name, r.zeroMeasurementModelId, r.sensorName, r.interfaceName};
+    apps_.setIdCounter(saved->idCounter);
+    for (const auto& r : saved->apps) {
+      AppItem a{r.name, r.zeroMeasurementModelId, r.sensorName, r.interfaceName, r.id};
       const auto model = models_.findById(a.zeroMeasurementModelId);
       if (!a.zeroMeasurementModelId.empty() && !(model && model->hasCapture())) {
         problems.push_back("App '" + a.name + "': its ZeroMeasurement model no longer exists; cleared.");
@@ -65,6 +72,9 @@ std::vector<std::string> ConfigBinding::restore() {
       }
       const auto res = apps_.restore(a);
       if (!res.ok()) problems.push_back("App '" + r.name + "' skipped: " + res.error);
+      else if (r.id != 0 && res.app->id != r.id)
+        problems.push_back("App '" + r.name + "': its App ID " + std::to_string(r.id) +
+                           " was already used; it now has ID " + std::to_string(res.app->id) + ".");
     }
   } else if (!store_.lastError().empty()) {
     problems.push_back(store_.lastError());
@@ -74,8 +84,9 @@ std::vector<std::string> ConfigBinding::restore() {
 
 std::string ConfigBinding::save() {
   SensorConfig sc;
-  for (const auto& s : sensors_.sensors()) sc.sensors.push_back({s->id(), s->name(), s->serialNumber(), s->calibrationJson()});
+  for (const auto& s : sensors_.sensors()) sc.sensors.push_back({s->id(), s->name(), s->serialNumber(), s->calibrationJson(), s->sensorId()});
   sc.serialCounters = sensors_.serialCounters();
+  sc.idCounter = sensors_.idCounter();
   if (!store_.saveSensors(sc)) return store_.lastError();
 
   std::vector<InterfaceRecord> ic;
@@ -90,8 +101,9 @@ std::string ConfigBinding::save() {
   mc.idCounter = models_.idCounter();
   if (!store_.saveModels(mc)) return store_.lastError();
 
-  std::vector<ApplicationRecord> ac;
-  for (const auto& a : apps_.apps()) ac.push_back({a->name, a->zeroMeasurementModelId, a->sensorName, a->interfaceName});
+  ApplicationConfig ac;
+  ac.idCounter = apps_.idCounter();
+  for (const auto& a : apps_.apps()) ac.apps.push_back({a->name, a->zeroMeasurementModelId, a->sensorName, a->interfaceName, a->id});
   if (!store_.saveApplications(ac)) return store_.lastError();
 
   if (!store_.saveApp({})) return store_.lastError();

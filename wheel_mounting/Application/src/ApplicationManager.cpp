@@ -15,6 +15,19 @@ std::string lower(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
   return s;
 }
+
+/// Reads an ID typed by the user: whole number, 1 ... 999999. Returns the reason if it is not one.
+std::string parseId(const std::string& text, int& out) {
+  const std::string t = trim(text);
+  if (t.empty()) return "Please enter an ID.";
+  for (char c : t)
+    if (c < '0' || c > '9') return "The ID must be a whole number of 1 or more (no zero, no negative number).";
+  if (t.size() > 6) return "The ID is too large (maximum 999999).";
+  const int v = std::stoi(t);
+  if (v < 1) return "The ID must be 1 or more (zero is not allowed).";
+  out = static_cast<int>(v);
+  return {};
+}
 }  // namespace
 
 std::string& ApplicationManager::field(AppItem& a, AppRef kind) {
@@ -55,6 +68,8 @@ ApplicationManager::AddResult ApplicationManager::restore(const AppItem& saved) 
   if (std::string err = validateName(saved.name); !err.empty()) return {nullptr, err};
   auto a = std::make_shared<AppItem>(saved);
   a->name = trim(saved.name);
+  if (a->id < 1 || findById(a->id)) a->id = idCounter_ + 1;
+  idCounter_ = std::max(idCounter_, a->id);
   apps_.push_back(a);
   return {a, {}};
 }
@@ -76,6 +91,30 @@ bool ApplicationManager::remove(const std::string& name) {
 std::shared_ptr<AppItem> ApplicationManager::find(const std::string& name) const {
   const std::string key = lower(trim(name));
   for (const auto& a : apps_) if (lower(a->name) == key) return a;
+  return nullptr;
+}
+
+std::string ApplicationManager::validateId(const std::string& text, const AppItem* app) const {
+  int id = 0;
+  if (std::string err = parseId(text, id); !err.empty()) return err;
+  if (auto other = findById(id); other && other.get() != app)
+    return "App ID " + std::to_string(id) + " is already used by '" + other->name + "'.";
+  return {};
+}
+
+std::string ApplicationManager::changeId(const std::shared_ptr<AppItem>& app, const std::string& text) {
+  if (!app) return "No App selected.";
+  if (std::string err = validateId(text, app.get()); !err.empty()) return err;
+  int id = 0;
+  parseId(text, id);
+  app->id = id;
+  idCounter_ = std::max(idCounter_, id);
+  return {};
+}
+
+std::shared_ptr<AppItem> ApplicationManager::findById(int appId) const {
+  if (appId < 1) return nullptr;
+  for (const auto& a : apps_) if (a->id == appId) return a;
   return nullptr;
 }
 

@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -34,6 +35,13 @@ SensorDetailPage::SensorDetailPage(SensorManager& manager, QWidget* parent)
   nameError_->setStyleSheet("color: #c0392b;");
   type_ = new QLabel;
   serial_ = new QLabel;
+  sensorId_ = new QLineEdit;
+  sensorId_->setObjectName("sensorIdEdit");
+  sensorId_->setMaxLength(6);
+  sensorId_->setMaximumWidth(120);
+  idError_ = new QLabel;
+  idError_->setObjectName("idError");
+  idError_->setStyleSheet("color: #c0392b;");
   description_ = new QLabel;
   description_->setWordWrap(true);
   status_ = new QLabel;
@@ -42,6 +50,8 @@ SensorDetailPage::SensorDetailPage(SensorManager& manager, QWidget* parent)
   form->addRow("Name:", name_);
   form->addRow("", nameError_);
   form->addRow("Type:", type_);
+  form->addRow("Sensor ID:", sensorId_);
+  form->addRow("", idError_);
   form->addRow("Serial number:", serial_);
   form->addRow("Description:", description_);
   form->addRow("Status:", status_);
@@ -75,6 +85,8 @@ SensorDetailPage::SensorDetailPage(SensorManager& manager, QWidget* parent)
   connect(back, &QPushButton::clicked, this, &SensorDetailPage::backRequested);
   connect(name_, &QLineEdit::textEdited, this, &SensorDetailPage::onNameEdited);
   connect(name_, &QLineEdit::editingFinished, this, &SensorDetailPage::onNameFinished);
+  connect(sensorId_, &QLineEdit::textEdited, this, &SensorDetailPage::onIdEdited);
+  connect(sensorId_, &QLineEdit::editingFinished, this, &SensorDetailPage::onIdFinished);
   connect(toggleBtn_, &QPushButton::clicked, this, &SensorDetailPage::onToggleConnection);
   connect(panel_, &SensorPanel::paramsChanged, this, [this](SensorParams p) {
     if (sensor_) sensor_->setParams(p);
@@ -92,6 +104,11 @@ void SensorDetailPage::showSensor(std::shared_ptr<ISensor> sensor) {
   }
   nameError_->clear();
   type_->setText(QString::fromStdString(sensor_->displayName()));
+  {
+    QSignalBlocker block(sensorId_);
+    sensorId_->setText(QString::number(sensor_->sensorId()));
+  }
+  idError_->clear();
   serial_->setText(QString::fromStdString(sensor_->serialNumber()));
   description_->setText(QString::fromStdString(sensor_->description()));
   panel_->setParams(sensor_->params());
@@ -121,6 +138,22 @@ void SensorDetailPage::onNameFinished() {
     name_->setText(QString::fromStdString(sensor_->name()));  // revert
     nameError_->clear();
   }
+}
+
+// While typing: show why the ID would be refused (nothing is applied yet).
+void SensorDetailPage::onIdEdited() {
+  if (!sensor_) return;
+  idError_->setText(QString::fromStdString(manager_.validateId(sensorId_->text().toStdString(), sensor_.get())));
+}
+
+// Enter / focus lost: apply a valid ID, revert an invalid one.
+void SensorDetailPage::onIdFinished() {
+  if (!sensor_) return;
+  const int before = sensor_->sensorId();
+  const bool ok = manager_.changeId(sensor_, sensorId_->text().toStdString()).empty();
+  sensorId_->setText(QString::number(sensor_->sensorId()));  // the stored ID (reverts an invalid entry)
+  idError_->clear();
+  if (ok && sensor_->sensorId() != before) emit renamed();    // tiles / lists refresh and the file is saved
 }
 
 void SensorDetailPage::updateState() {

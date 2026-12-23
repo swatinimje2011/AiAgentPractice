@@ -46,6 +46,13 @@ AppDetailPage::AppDetailPage(ApplicationManager& apps, ModelManager& models, Sen
   nameError_ = new QLabel;
   nameError_->setObjectName("nameError");
   nameError_->setStyleSheet("color: #c0392b;");
+  appId_ = new QLineEdit;
+  appId_->setObjectName("appIdEdit");
+  appId_->setMaxLength(6);
+  appId_->setMaximumWidth(120);
+  idError_ = new QLabel;
+  idError_->setObjectName("idError");
+  idError_->setStyleSheet("color: #c0392b;");
 
   zeroCombo_ = new QComboBox;
   zeroCombo_->setObjectName("zeroMeasurementCombo");
@@ -59,6 +66,8 @@ AppDetailPage::AppDetailPage(ApplicationManager& apps, ModelManager& models, Sen
   view_ = new CloudView;
 
   auto* form = new QFormLayout;
+  form->addRow("App ID:", appId_);
+  form->addRow("", idError_);
   form->addRow("Name:", name_);
   form->addRow("", nameError_);
   form->addRow("ZeroMeasurement (3D wheel model):", zeroCombo_);
@@ -74,6 +83,8 @@ AppDetailPage::AppDetailPage(ApplicationManager& apps, ModelManager& models, Sen
   connect(back, &QPushButton::clicked, this, &AppDetailPage::backRequested);
   connect(name_, &QLineEdit::textEdited, this, &AppDetailPage::onNameEdited);
   connect(name_, &QLineEdit::editingFinished, this, &AppDetailPage::onNameFinished);
+  connect(appId_, &QLineEdit::textEdited, this, &AppDetailPage::onIdEdited);
+  connect(appId_, &QLineEdit::editingFinished, this, &AppDetailPage::onIdFinished);
   connect(zeroCombo_, &QComboBox::activated, this, &AppDetailPage::onZeroMeasurementSelected);
   connect(sensorCombo_, &QComboBox::activated, this, &AppDetailPage::onSensorSelected);
   connect(interfaceCombo_, &QComboBox::activated, this, &AppDetailPage::onInterfaceSelected);
@@ -89,6 +100,11 @@ void AppDetailPage::showApp(std::shared_ptr<AppItem> app) {
     name_->setText(name);
   }
   nameError_->clear();
+  {
+    QSignalBlocker block(appId_);
+    appId_->setText(QString::number(app_->id));
+  }
+  idError_->clear();
   rebuildCombos();
 }
 
@@ -168,6 +184,20 @@ void AppDetailPage::onNameFinished() {
     name_->setText(QString::fromStdString(app_->name));
     nameError_->clear();
   }
+}
+
+void AppDetailPage::onIdEdited() {
+  if (!app_) return;
+  idError_->setText(QString::fromStdString(apps_.validateId(appId_->text().toStdString(), app_.get())));
+}
+
+void AppDetailPage::onIdFinished() {
+  if (!app_) return;
+  const int before = app_->id;
+  const bool ok = apps_.changeId(app_, appId_->text().toStdString()).empty();
+  appId_->setText(QString::number(app_->id));  // the stored ID (reverts an invalid entry)
+  idError_->clear();
+  if (ok && app_->id != before) emit appChanged();
 }
 
 void AppDetailPage::onZeroMeasurementSelected() {

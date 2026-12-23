@@ -130,6 +130,35 @@ int main(int argc, char** argv) {
   int changes = 0;
   QObject::connect(&detail, &wm::SensorDetailPage::connectionChanged, [&] { ++changes; });
   detail.showSensor(s1);
+  {  // Sensor ID: shown, editable, validated (whole number >= 1, not used by another sensor)
+    auto* idEdit = detail.findChild<QLineEdit*>("sensorIdEdit");
+    auto* idErr = detail.findChild<QLabel*>("idError");
+    CHECK(idEdit && idEdit->text() == QString::number(s1->sensorId()) && s1->sensorId() >= 1);
+    const int original = s1->sensorId();
+    int renamedSignals = 0;
+    QObject::connect(&detail, &wm::SensorDetailPage::renamed, [&] { ++renamedSignals; });
+    auto typeId = [&](const QString& t) { idEdit->setText(t); emit idEdit->textEdited(t); };
+    for (const char* bad : {"0", "-4", "abc", "1.5", ""}) {
+      typeId(bad);
+      CHECK(!idErr->text().isEmpty());                    // reason shown while typing
+      emit idEdit->editingFinished();                     // invalid -> reverts
+      CHECK(idEdit->text() == QString::number(original) && s1->sensorId() == original && idErr->text().isEmpty());
+    }
+    CHECK(renamedSignals == 0);
+    auto* otherSensor = lm.sensors().size() > 1 ? lm.sensors()[1].get() : nullptr;
+    if (otherSensor && otherSensor != s1.get()) {
+      typeId(QString::number(otherSensor->sensorId()));
+      CHECK(idErr->text().contains("already used"));
+      emit idEdit->editingFinished();
+      CHECK(s1->sensorId() == original);
+    }
+    typeId("4242");
+    CHECK(idErr->text().isEmpty());
+    emit idEdit->editingFinished();                       // valid -> applied
+    CHECK(s1->sensorId() == 4242 && idEdit->text() == "4242" && renamedSignals == 1);
+    typeId("4242"); emit idEdit->editingFinished();       // same value again: nothing to save
+    CHECK(renamedSignals == 1);
+  }
   auto* toggle = detail.findChild<QPushButton*>("toggleConnectionButton");
   CHECK(toggle->text() == "Connect" && !s1->isConnected());
   toggle->click();
@@ -715,7 +744,7 @@ int main(int argc, char** argv) {
   wm::SensorTab tab2(tm);
   auto* table2 = tab2.findChild<QTableWidget*>();
   answer(QMessageBox::Yes);
-    auto* rowTrash = qobject_cast<QToolButton*>(table2->cellWidget(0, 5));
+    auto* rowTrash = qobject_cast<QToolButton*>(table2->cellWidget(0, 6));
   CHECK(rowTrash != nullptr);
   rowTrash->click();
   CHECK(tm.sensors().empty() && table2->rowCount() == 0);

@@ -73,6 +73,43 @@ int main() {
     CHECK(r.serialCounters().at("ENS") == 21);
   }
 
+  // Sensor IDs: whole numbers >= 1, unique, never reused (the failed adds above hand out nothing)
+  CHECK(a.sensor->sensorId() == 1 && b.sensor->sensorId() == 2 && c.sensor->sensorId() == 3);
+  CHECK(m.findById(2) == b.sensor && !m.findById(0) && !m.findById(-1) && !m.findById(3));   // 3 was removed
+  CHECK(m.find("Roof Camera")->sensorId() == 4 && m.idCounter() == 4);                         // 3 is not handed out again
+  a.sensor->setSensorId(0); a.sensor->setSensorId(-7);
+  CHECK(a.sensor->sensorId() == 1);                                                            // zero / negative are ignored
+  {  // the user can change the ID: whole number >= 1 that no other sensor has
+    CHECK(m.validateId("1", a.sensor.get()).empty());                       // keeping its own ID is fine
+    CHECK(!m.validateId("2", a.sensor.get()).empty());                      // used by Rear Camera
+    for (const char* bad : {"", "  ", "0", "00", "-1", "-0", "+3", "1.5", "abc", "1e3", "12 3", "1000000", "99999999999"})
+      CHECK(!m.validateId(bad, a.sensor.get()).empty());
+    CHECK(!m.changeId(a.sensor, "0").empty() && !m.changeId(a.sensor, "-5").empty() && !m.changeId(a.sensor, "2").empty());
+    CHECK(a.sensor->sensorId() == 1);                                       // refused: unchanged
+    CHECK(m.changeId(a.sensor, " 3 ").empty() && a.sensor->sensorId() == 3);   // 3 is free (its sensor was deleted)
+    CHECK(m.changeId(a.sensor, "1").empty() && a.sensor->sensorId() == 1);
+    CHECK(m.changeId(m.find("Roof Camera"), "50").empty() && m.idCounter() == 50);       // automatic IDs continue above it
+    CHECK(m.add("sim_ensenso", "After 50").sensor->sensorId() == 51);
+    CHECK(!m.changeId(nullptr, "5").empty());
+    m.remove("After 50");
+    CHECK(m.changeId(a.sensor, "999999").empty() && a.sensor->sensorId() == 999999);
+    CHECK(!m.changeId(a.sensor, "1000000").empty() && a.sensor->sensorId() == 999999);
+    CHECK(m.changeId(a.sensor, "1").empty());
+  }
+  {
+    wm::SensorManager r;
+    r.setIdCounter(10);                                                                        // counter of deleted sensors
+    CHECK(r.restore("sim_ensenso", "A", "ENS-000001", 3).sensor->sensorId() == 3);
+    CHECK(r.restore("sim_ensenso", "B", "ENS-000002", 0).sensor->sensorId() == 11);            // none stored -> new
+    CHECK(r.restore("sim_ensenso", "C", "ENS-000003", -2).sensor->sensorId() == 12);           // negative -> new
+    CHECK(r.restore("sim_ensenso", "D", "ENS-000004", 3).sensor->sensorId() == 13);            // already used -> new
+    CHECK(r.restore("sim_ensenso", "E", "ENS-000005", 40).sensor->sensorId() == 40 && r.idCounter() == 40);
+    CHECK(r.add("sim_ensenso", "F").sensor->sensorId() == 41);
+    r.setIdCounter(5);
+    CHECK(r.idCounter() == 41);                                                                // never goes backwards
+    for (const auto& x : r.sensors()) CHECK(x->sensorId() >= 1);
+  }
+
   // Calibration support / stored result
   CHECK(a.sensor->supportsCalibration());                                       // the Ensenso sits on the robot
   CHECK(a.sensor->calibrationJson().empty());

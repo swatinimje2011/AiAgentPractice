@@ -38,6 +38,8 @@ class AppDetailPage : public QWidget {
   void refreshPreview();
   void onNameEdited();
   void onNameFinished();
+  void onIdEdited();
+  void onIdFinished();
   void onZeroMeasurementSelected();
   void onSensorSelected();
   void onInterfaceSelected();
@@ -48,7 +50,8 @@ class AppDetailPage : public QWidget {
   CommInterfaceManager& interfaces_;
   std::shared_ptr<AppItem> app_;
 
-  QLabel *title_, *nameError_, *zeroInfo_;
+  QLabel *title_, *nameError_, *idError_, *zeroInfo_;
+  QLineEdit* appId_;
   QLineEdit* name_;
   QComboBox *zeroCombo_, *sensorCombo_, *interfaceCombo_;
   CloudView* view_;

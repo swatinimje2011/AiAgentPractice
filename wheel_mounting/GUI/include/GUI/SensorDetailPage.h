@@ -30,18 +30,21 @@ class SensorDetailPage : public QWidget {
   void backRequested();
   void connectionChanged();
   void calibrationChanged();  ///< a calibration result was stored in the sensor (needs saving)
-  void renamed();  ///< the name was changed (tiles / lists need a refresh)
+  void renamed();  ///< the name or the Sensor ID was changed (tiles / lists need a refresh)
 
  private:
   void updateState();
   void onNameEdited();
   void onNameFinished();
+  void onIdEdited();
+  void onIdFinished();
   void onToggleConnection();
 
   SensorManager& manager_;
   std::shared_ptr<ISensor> sensor_;
   QTabWidget* tabs_;
-  QLabel *title_, *nameError_, *type_, *serial_, *description_, *status_;
+  QLabel *title_, *nameError_, *idError_, *type_, *serial_, *description_, *status_;
+  QLineEdit* sensorId_;
   QLineEdit* name_;
   QPushButton* toggleBtn_;
   SensorPanel* panel_;

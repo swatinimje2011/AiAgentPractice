@@ -141,9 +141,9 @@ int modelAppGuiTests() {
     CHECK(model && !model->hasCapture() && model->id == "MDL-0001");
     CHECK(fs::exists(cfg / "Model.json") && slurp(cfg / "Model.json").find("Wheel_1") != std::string::npos);
 
-    // tile: name + "Captured" line (red)
+    // tile: name + "Invalid" (red) until the model is captured and saved, then "Valid" (green)
     auto* tile = modelTab->findChild<ItemTile*>();
-    CHECK(tile && tile->findChild<QLabel*>("statusText")->text() == "Captured");
+    CHECK(tile && tile->findChild<QLabel*>("statusText")->text() == "Invalid");
     CHECK(tile->findChild<QLabel*>("statusDot")->property("dotColor").value<QColor>() == connectionColor(false));
 
     // open it; the Capture tab needs a sensor that is connected and calibrated
@@ -195,9 +195,11 @@ int modelAppGuiTests() {
     CHECK(fs::exists(cfg / "Models" / "MDL-0001.pcd"));
     CHECK(slurp(cfg / "Model.json").find("\"pointCount\": " + std::to_string(model->pointCount)) != std::string::npos);
     CHECK(!captureBtn->isEnabled() && !saveBtn->isEnabled() && hint->text().contains("captured and saved"));
+    CHECK(!combo->isVisible() && detail->findChild<QLabel*>("capturedSensor")->text() == "Ensenso_1 (ENS-000001)");   // sensor is fixed now
     CHECK(detail->findChild<QSpinBox*>("boltCount")->isReadOnly());   // wheel data is locked once captured
     flushDeletes();
     CHECK(modelTab->findChild<ItemTile*>()->findChild<QLabel*>("statusDot")->property("dotColor").value<QColor>() == connectionColor(true));
+    CHECK(modelTab->findChild<ItemTile*>()->findChild<QLabel*>("statusText")->text() == "Valid");
   }
 
   // ---- "restart": the model, its sensor and its cloud are back; nothing to capture again ----
@@ -218,9 +220,13 @@ int modelAppGuiTests() {
     nav->setCurrentRow(3);
     emit modelTab->findChild<ItemTile*>()->clicked();
     auto* detail = modelTab->findChild<ModelDetailPage*>();
-    CHECK(detail->findChild<QComboBox*>("sensorCombo")->currentIndex() == 1);            // remembered sensor
-    CHECK(!detail->findChild<QPushButton*>("captureButton")->isEnabled());               // already captured
-    CHECK(detail->findChild<QPushButton*>("discardButton")->isVisible());
+    CHECK(detail->findChild<QPushButton*>("discardButton")->isVisible());      // Properties tab
+    detail->findChild<QTabWidget*>()->setCurrentIndex(1);
+    // a valid model keeps its sensor: shown, but no sensor can be selected any more
+    CHECK(detail->findChild<QLabel*>("capturedSensor")->text() == "Ensenso_1 (ENS-000001)" && detail->findChild<QLabel*>("capturedSensor")->isVisible());
+    CHECK(!detail->findChild<QComboBox*>("sensorCombo")->isVisible());
+    CHECK(!detail->findChild<QPushButton*>("captureButton")->isVisible() && !detail->findChild<QPushButton*>("saveModelButton")->isVisible());
+
   }
 
   // ---- Apps: ZeroMeasurement from the captured models, sensor, interface ----
@@ -260,6 +266,29 @@ int modelAppGuiTests() {
     CHECK(appTile && appTile->findChildren<QWidget*>("statusLine").size() == 3);      // ZeroMeasurement / Sensor / Interface
     emit appTile->clicked();
     auto* detail = appTab->findChild<AppDetailPage*>();
+    {  // App ID: shown, editable, validated, saved
+      auto* idEdit = detail->findChild<QLineEdit*>("appIdEdit");
+      auto* idErr = detail->findChild<QLabel*>("idError");
+      CHECK(app->id >= 1 && idEdit->text() == QString::number(app->id));
+      const int original = app->id;
+      auto typeId = [&](const QString& t) { idEdit->setText(t); emit idEdit->textEdited(t); };
+      for (const char* bad : {"0", "-4", "abc", "2.5", ""}) {
+        typeId(bad);
+        CHECK(!idErr->text().isEmpty());
+        emit idEdit->editingFinished();
+        CHECK(idEdit->text() == QString::number(original) && app->id == original && idErr->text().isEmpty());
+      }
+      typeId("77");
+      CHECK(idErr->text().isEmpty());
+      emit idEdit->editingFinished();
+      CHECK(app->id == 77 && idEdit->text() == "77" && slurp(cfg / "Application.json").find("\"id\": 77") != std::string::npos);
+      typeId("1"); emit idEdit->editingFinished();       // back (the later checks may not depend on the ID)
+      CHECK(app->id == 1);
+    }
+    {
+      auto* appTable = appTab->findChild<QTableWidget*>();
+      CHECK(appTable->horizontalHeaderItem(4)->text() == "App ID" && appTable->item(0, 4)->text() == QString::number(app->id));
+    }
     auto* zero = detail->findChild<QComboBox*>("zeroMeasurementCombo");
     auto* sens = detail->findChild<QComboBox*>("sensorCombo");
     auto* iface = detail->findChild<QComboBox*>("interfaceCombo");
@@ -326,17 +355,61 @@ int modelAppGuiTests() {
     CHECK(app->sensorName.empty() && app->interfaceName == "KUKA_1");
   }
 
+  // ---- discarding the capture makes the model invalid again: the sensor can be chosen again ----
+  {
+    const fs::path cfg2 = root / "Config3";
+    MainWindow w(QString::fromStdString(cfg2.string()));
+    w.resize(1500, 800);
+    w.show();
+    auto* nav = w.findChild<QListWidget*>("navigation");
+    auto* modelTab = w.findChild<ModelTab*>();
+    auto& sensors = const_cast<SensorManager&>(w.sensorManager());
+    nav->setCurrentRow(1);
+    acceptDialogLater();
+    buttonWithText(&w, "Add Sensor...")->click();
+    auto sensor = sensors.find("Ensenso_1");
+    sensor->connect();
+    sensor->setCalibrationJson(R"({"camera":{},"handEye":{}})");
+    nav->setCurrentRow(3);
+    acceptDialogLater();
+    modelTab->findChild<QPushButton*>("addModelButton")->click();
+    auto model = w.modelManager().find("Wheel_1");
+    emit modelTab->findChild<ItemTile*>()->clicked();
+    auto* detail = modelTab->findChild<ModelDetailPage*>();
+    auto* tabs = detail->findChild<QTabWidget*>();
+    auto* combo = detail->findChild<QComboBox*>("sensorCombo");
+    tabs->setCurrentIndex(1);
+    nav->setCurrentRow(1); nav->setCurrentRow(3);
+    CHECK(combo->isVisible() && !detail->findChild<QLabel*>("capturedSensor")->isVisible());   // invalid: choose the sensor
+    combo->setCurrentIndex(1); emit combo->activated(1);
+    detail->findChild<QPushButton*>("captureButton")->click();
+    detail->findChild<QPushButton*>("saveModelButton")->click();
+    CHECK(model->hasCapture() && model->sensorSerial == "ENS-000001");                         // the sensor is saved with the model
+    CHECK(!combo->isVisible() && detail->findChild<QLabel*>("capturedSensor")->isVisible());   // valid: fixed
+
+    tabs->setCurrentIndex(0);
+    acceptDialogLater();
+    detail->findChild<QPushButton*>("discardButton")->click();
+    tabs->setCurrentIndex(1);
+    CHECK(!model->hasCapture() && !fs::exists(cfg2 / "Models" / "MDL-0001.pcd"));
+    CHECK(combo->isVisible() && !detail->findChild<QLabel*>("capturedSensor")->isVisible());
+    CHECK(detail->findChild<QPushButton*>("captureButton")->isVisible());
+  }
+
   // ---- loading a configuration whose App points at things that no longer exist ----
   {
     ConfigStore store(root / "Config2");
-    store.saveApplications({{"Orphan", "MDL-0042", "Ghost", "Nobody"}, {"Fine", "", "", ""}});
+    ApplicationConfig ac;
+    ac.apps = {{"Orphan", "MDL-0042", "Ghost", "Nobody", 4}, {"Fine", "", "", "", 4}};   // the same ID twice
+    store.saveApplications(ac);
     SensorManager sm; CommInterfaceManager im; ModelManager mm; ApplicationManager am;
     ConfigBinding binding(store, sm, im, mm, am);
     const auto problems = binding.restore();
-    CHECK(problems.size() == 3);                                   // model, sensor, interface: each reported
+    CHECK(problems.size() == 4);                                   // model, sensor, interface + the repeated App ID
     auto orphan = am.find("Orphan");
     CHECK(orphan && orphan->zeroMeasurementModelId.empty() && orphan->sensorName.empty() && orphan->interfaceName.empty());
     CHECK(am.find("Fine") != nullptr);
+    CHECK(orphan->id == 4 && am.find("Fine")->id == 5 && am.idCounter() == 5);   // the second "4" got a new ID
   }
 
   fs::remove_all(root);

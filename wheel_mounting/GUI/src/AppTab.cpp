@@ -76,10 +76,10 @@ AppTab::AppTab(ApplicationManager& apps, ModelManager& models, SensorManager& se
   tiles_->setSpacing(8);
   tiles_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
-  table_ = new QTableWidget(0, 5);
-  table_->setHorizontalHeaderLabels({"Name", "ZeroMeasurement", "Sensor", "Communication interface", ""});
+  table_ = new QTableWidget(0, 6);
+  table_->setHorizontalHeaderLabels({"Name", "ZeroMeasurement", "Sensor", "Communication interface", "App ID", ""});
   table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-  table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+  table_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
   table_->setIconSize(QSize(40, 40));
   table_->verticalHeader()->setDefaultSectionSize(48);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -193,6 +193,7 @@ void AppTab::refresh() {
     table_->setItem(i, 1, new QTableWidgetItem(model && model->hasCapture() ? QString::fromStdString(model->name) : "-"));
     table_->setItem(i, 2, new QTableWidgetItem(orDash(QString::fromStdString(a->sensorName))));
     table_->setItem(i, 3, new QTableWidgetItem(orDash(QString::fromStdString(a->interfaceName))));
+    table_->setItem(i, 4, new QTableWidgetItem(QString::number(a->id)));
 
     auto* trash = new QToolButton;
     trash->setObjectName("deleteButton");
@@ -200,7 +201,7 @@ void AppTab::refresh() {
     trash->setAutoRaise(true);
     trash->setIcon(trashIcon());
     connect(trash, &QToolButton::clicked, this, [this, name] { confirmDelete(name); });
-    table_->setCellWidget(i, 4, trash);
+    table_->setCellWidget(i, 5, trash);
   }
 }
 

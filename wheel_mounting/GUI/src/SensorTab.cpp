@@ -56,10 +56,10 @@ SensorTab::SensorTab(SensorManager& manager, QWidget* parent) : QWidget(parent),
   tiles_->setSpacing(8);
   tiles_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
-  table_ = new QTableWidget(0, 6);
-  table_->setHorizontalHeaderLabels({"Name", "Type", "Serial number", "Status", "Calibration", ""});
+  table_ = new QTableWidget(0, 7);
+  table_->setHorizontalHeaderLabels({"Name", "Type", "Serial number", "Status", "Calibration", "Sensor ID", ""});
   table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-  table_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+  table_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
   table_->setIconSize(QSize(40, 40));
   table_->verticalHeader()->setDefaultSectionSize(48);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -172,6 +172,7 @@ void SensorTab::refresh() {
     auto* cal = new QTableWidgetItem(s->supportsCalibration() ? calibrationText(levelOf(*s)) : QString("-"));
     if (s->supportsCalibration()) cal->setForeground(levelOf(*s) == CalibrationLevel::IntrinsicOnly ? QColor(176, 137, 0) : calibrationColor(levelOf(*s)));
     table_->setItem(i, 4, cal);
+    table_->setItem(i, 5, new QTableWidgetItem(QString::number(s->sensorId())));
 
     auto* trash = new QToolButton;
     trash->setObjectName("deleteButton");
@@ -179,7 +180,7 @@ void SensorTab::refresh() {
     trash->setAutoRaise(true);
     trash->setIcon(trash_icon);
     connect(trash, &QToolButton::clicked, this, [this, name] { confirmDelete(name); });
-    table_->setCellWidget(i, 5, trash);
+    table_->setCellWidget(i, 6, trash);
   }
 }
 

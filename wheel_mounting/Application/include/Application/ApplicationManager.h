@@ -12,6 +12,7 @@ struct AppItem {
   std::string zeroMeasurementModelId; ///< id of the 3D wheel Model used as ZeroMeasurement (reference)
   std::string sensorName;             ///< sensor used by this App
   std::string interfaceName;          ///< communication interface (robot / PLC) used by this App
+  int id = 0;                         ///< App ID: whole number >= 1, unique, never reused (0 = not assigned yet)
 };
 
 /// What an App can refer to.
@@ -30,7 +31,7 @@ class ApplicationManager {
   std::string suggestName() const;  ///< "App_1", "App_2", ... (first free)
 
   AddResult add(const std::string& name);
-  AddResult restore(const AppItem& saved);  ///< configuration load (same name rules)
+  AddResult restore(const AppItem& saved);  ///< configuration load (same name rules; an App ID below 1 or already used is replaced by a new one)
   std::string rename(const std::shared_ptr<AppItem>& app, const std::string& newName);
   bool remove(const std::string& name);
 
@@ -46,6 +47,19 @@ class ApplicationManager {
   int renameReference(AppRef kind, const std::string& oldValue, const std::string& newValue);
 
   std::shared_ptr<AppItem> find(const std::string& name) const;
+  std::shared_ptr<AppItem> findById(int appId) const;
+
+  /// Empty string if `text` is an acceptable App ID for `app` (a whole number >= 1 that no other App has; at most 999999),
+  /// otherwise a user-readable reason. `app` may keep its own ID.
+  std::string validateId(const std::string& text, const AppItem* app = nullptr) const;
+  /// Gives `app` the ID typed in `text`. Returns an empty string on success, otherwise the reason it was refused.
+  /// The ID counter moves up when needed, so automatic IDs never collide with a chosen one.
+  std::string changeId(const std::shared_ptr<AppItem>& app, const std::string& text);
+
+  /// App IDs are 1, 2, 3, ... and never reused, even after the App was deleted.
+  /// `idCounter` is the last one handed out (saved with the configuration).
+  int idCounter() const { return idCounter_; }
+  void setIdCounter(int value) { if (value > idCounter_) idCounter_ = value; }  ///< keeps the larger value
   std::vector<std::shared_ptr<AppItem>> apps() const { return apps_; }
 
  private:
@@ -53,6 +67,7 @@ class ApplicationManager {
   static bool same(AppRef kind, const std::string& a, const std::string& b);
 
   std::vector<std::shared_ptr<AppItem>> apps_;
+  int idCounter_ = 0;
 };
 
 }  // namespace wm

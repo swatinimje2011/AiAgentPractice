@@ -151,9 +151,9 @@ void ModelTab::refresh() {
     item->setSizeHint(QSize(180, 180));
     tiles_->addItem(item);
     auto* tile = new ItemTile(name, wheelImage(m->wheel, 84));
-    tile->addStatus("Captured", connectionColor(m->hasCapture()),
+    tile->addStatus(m->hasCapture() ? "Valid" : "Invalid", connectionColor(m->hasCapture()),
                     m->hasCapture() ? QString("Captured %1 (%2 points)").arg(QString::fromStdString(m->capturedAt)).arg(m->pointCount)
-                                    : QString("Not captured yet"));
+                                    : QString("Invalid: the model has not been captured yet"));
     tile->setToolTip(QString::fromStdString(describe(m->wheel)));
     tiles_->setItemWidget(item, tile);
     connect(tile, &ItemTile::clicked, this, [this, name] { showDetail(name); });

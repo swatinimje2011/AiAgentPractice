@@ -11,6 +11,13 @@ using nlohmann::json;
 
 namespace {
 constexpr int kFormatVersion = 1;
+
+/// An ID stored in a file: a whole number >= 1, otherwise 0 (= missing / invalid, the manager assigns a new one).
+int positiveInt(const nlohmann::json& j, const char* key) {
+  if (!j.is_object() || !j.contains(key) || !j[key].is_number_integer()) return 0;
+  const long long v = j[key].get<long long>();
+  return (v >= 1 && v <= 999999) ? static_cast<int>(v) : 0;
+}
 }
 
 // ---------- file helpers ----------
@@ -64,7 +71,7 @@ bool ConfigStore::saveSensors(const SensorConfig& c) {
   j["version"] = kFormatVersion;
   j["sensors"] = json::array();
   for (const auto& s : c.sensors) {
-    json e = {{"type", s.type}, {"name", s.name}, {"serial", s.serial}};
+    json e = {{"type", s.type}, {"name", s.name}, {"serial", s.serial}, {"id", s.sensorId}};
     if (!s.calibration.empty()) {
       auto cal = json::parse(s.calibration, nullptr, /*allow_exceptions=*/false);
       if (!cal.is_discarded()) e["calibration"] = std::move(cal);  // embedded as a real JSON object
@@ -72,6 +79,7 @@ bool ConfigStore::saveSensors(const SensorConfig& c) {
     j["sensors"].push_back(std::move(e));
   }
   j["serialCounters"] = c.serialCounters;
+  j["idCounter"] = c.idCounter;
   return writeFile(kSensorFile, j.dump(2));
 }
 
@@ -83,7 +91,9 @@ std::optional<SensorConfig> ConfigStore::loadSensors() {
     SensorConfig c;
     for (const auto& e : j.at("sensors"))
       c.sensors.push_back({e.at("type").get<std::string>(), e.at("name").get<std::string>(),
-                           e.at("serial").get<std::string>(), e.contains("calibration") ? e["calibration"].dump() : ""});
+                           e.at("serial").get<std::string>(), e.contains("calibration") ? e["calibration"].dump() : "",
+                           positiveInt(e, "id")});
+    c.idCounter = positiveInt(j, "idCounter");
     if (j.contains("serialCounters")) c.serialCounters = j["serialCounters"].get<std::map<std::string, int>>();
     return c;
   } catch (const std::exception& e) {
@@ -164,25 +174,27 @@ std::optional<ModelConfig> ConfigStore::loadModels() {
 
 // ---------- Application.json ----------
 
-bool ConfigStore::saveApplications(const std::vector<ApplicationRecord>& v) {
+bool ConfigStore::saveApplications(const ApplicationConfig& c) {
   json j;
   j["version"] = kFormatVersion;
+  j["idCounter"] = c.idCounter;
   j["applications"] = json::array();
-  for (const auto& a : v)
-    j["applications"].push_back({{"name", a.name}, {"zeroMeasurementModelId", a.zeroMeasurementModelId},
+  for (const auto& a : c.apps)
+    j["applications"].push_back({{"id", a.id}, {"name", a.name}, {"zeroMeasurementModelId", a.zeroMeasurementModelId},
                                  {"sensorName", a.sensorName}, {"interfaceName", a.interfaceName}});
   return writeFile(kApplicationFile, j.dump(2));
 }
 
-std::optional<std::vector<ApplicationRecord>> ConfigStore::loadApplications() {
+std::optional<ApplicationConfig> ConfigStore::loadApplications() {
   auto text = readFile(kApplicationFile);
   if (!text) return std::nullopt;
   try {
     const json j = json::parse(*text);
-    std::vector<ApplicationRecord> out;
+    ApplicationConfig out;
+    out.idCounter = positiveInt(j, "idCounter");
     for (const auto& e : j.at("applications"))
-      out.push_back({e.at("name").get<std::string>(), e.value("zeroMeasurementModelId", ""), e.value("sensorName", ""),
-                     e.value("interfaceName", "")});
+      out.apps.push_back({e.at("name").get<std::string>(), e.value("zeroMeasurementModelId", ""), e.value("sensorName", ""),
+                          e.value("interfaceName", ""), positiveInt(e, "id")});
     return out;
   } catch (const std::exception& e) {
     quarantine(kApplicationFile, e.what());

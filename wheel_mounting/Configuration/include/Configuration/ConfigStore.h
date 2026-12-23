@@ -13,10 +13,12 @@ struct SensorRecord {
   std::string name;
   std::string serial;  ///< e.g. "ENS-000001"
   std::string calibration;  ///< opaque JSON text of the sensor's calibration result; empty = none
+  int sensorId = 0;         ///< Sensor ID (>= 1); 0 = none stored (older file) -> a new one is assigned
 };
 struct SensorConfig {
   std::vector<SensorRecord> sensors;
   std::map<std::string, int> serialCounters;  ///< last serial number handed out per prefix ("ENS" -> 3)
+  int idCounter = 0;  ///< last Sensor ID handed out (IDs are never reused)
 };
 struct InterfaceRecord {
   std::string type;  ///< e.g. "kuka"
@@ -38,6 +40,11 @@ struct ModelConfig {
 struct ApplicationRecord {
   std::string name;
   std::string zeroMeasurementModelId, sensorName, interfaceName;  ///< empty = not set
+  int id = 0;  ///< App ID (>= 1); 0 = none stored (older file) -> a new one is assigned
+};
+struct ApplicationConfig {
+  std::vector<ApplicationRecord> apps;
+  int idCounter = 0;  ///< last App ID handed out (IDs are never reused)
 };
 struct AppConfig {
   int version = 1;
@@ -70,8 +77,8 @@ class ConfigStore {
   bool saveModels(const ModelConfig& c);
   std::optional<ModelConfig> loadModels();
 
-  bool saveApplications(const std::vector<ApplicationRecord>& v);
-  std::optional<std::vector<ApplicationRecord>> loadApplications();
+  bool saveApplications(const ApplicationConfig& c);
+  std::optional<ApplicationConfig> loadApplications();
 
   bool saveApp(const AppConfig& c);
   std::optional<AppConfig> loadApp();

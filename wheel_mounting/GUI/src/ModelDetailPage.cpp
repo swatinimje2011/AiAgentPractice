@@ -121,15 +121,18 @@ ModelDetailPage::ModelDetailPage(ModelManager& models, SensorManager& sensors, A
   view_ = new CloudView;
 
   auto* capTab = new QWidget;
-  auto* capForm = new QFormLayout;
-  capForm->addRow("Sensor:", sensorCombo_);
-  capForm->addRow("Needs:", connRow);
+  capturedSensor_ = new QLabel;
+  capturedSensor_->setObjectName("capturedSensor");
+  capForm_ = new QFormLayout;
+  capForm_->addRow("Sensor:", sensorCombo_);        // row 0: choose (model not valid yet)
+  capForm_->addRow("Needs:", connRow);              // row 1
+  capForm_->addRow("Captured with:", capturedSensor_);   // row 2: fixed (model is valid)
   auto* buttons = new QHBoxLayout;
   buttons->addWidget(captureBtn_);
   buttons->addWidget(saveBtn_);
   buttons->addStretch(1);
   auto* capLay = new QVBoxLayout(capTab);
-  capLay->addLayout(capForm);
+  capLay->addLayout(capForm_);
   capLay->addWidget(hint_);
   capLay->addLayout(buttons);
   capLay->addWidget(view_, 1);
@@ -191,10 +194,8 @@ void ModelDetailPage::rebuildSensorCombo() {
   sensorCombo_->addItem("Select sensor...", QString());
   int select = 0;
   for (const auto& s : sensors_.sensors()) {
-    // Only sensors that can capture right now (connected and calibrated) are offered. The exception is a
-    // model that is already captured: it keeps showing the sensor that captured it.
-    const bool ownSensor = model_ && model_->hasCapture() && s->serialNumber() == model_->sensorSerial;
-    if (!sensorReadiness(s.get()).ok() && !ownSensor) continue;
+    // Only sensors that can capture right now (connected and calibrated) are offered.
+    if (!sensorReadiness(s.get()).ok()) continue;
     sensorCombo_->addItem(QString::fromStdString(s->name()), QString::fromStdString(s->serialNumber()));
     if (model_ && s->serialNumber() == model_->sensorSerial) select = sensorCombo_->count() - 1;
   }
@@ -207,10 +208,18 @@ void ModelDetailPage::refreshState() {
 
   wheelForm_->setReadOnly(captured);
   discardBtn_->setVisible(captured);
+  // A valid (captured) model keeps the sensor that captured it: no selection any more, just the fact.
+  QString by = QString::fromStdString(model_->sensorSerial);
+  for (const auto& s : sensors_.sensors())
+    if (s->serialNumber() == model_->sensorSerial) by = QString::fromStdString(s->name()) + " (" + by + ")";
+  if (by.isEmpty()) by = "-";
+  capturedSensor_->setText(by);
+  capForm_->setRowVisible(0, !captured);   // sensor drop-down and requirements only while setting the model up
+  capForm_->setRowVisible(1, !captured);
+  capForm_->setRowVisible(2, captured);
+  captureBtn_->setVisible(!captured);
+  saveBtn_->setVisible(!captured);
   if (captured) {
-    QString by = QString::fromStdString(model_->sensorSerial);
-    for (const auto& s : sensors_.sensors())
-      if (s->serialNumber() == model_->sensorSerial) by = QString::fromStdString(s->name()) + " (" + by + ")";
     captureInfo_->setText(QString("Captured %1 by %2: %3 points. The model is saved; the wheel data is locked.")
                               .arg(QString::fromStdString(model_->capturedAt), by).arg(model_->pointCount));
   } else {
@@ -219,7 +228,6 @@ void ModelDetailPage::refreshState() {
 
   const auto sensor = selectedSensor();
   const SensorReadiness ready = sensorReadiness(sensor.get());
-  sensorCombo_->setEnabled(!captured);
   connDot_->setPixmap(dotPixmap(connectionColor(ready.connected), 14));
   connDot_->setToolTip(ready.connected ? "Connected" : "Not connected");
   const CalibrationLevel level = sensor && sensor->supportsCalibration() ? levelOf(*sensor) : CalibrationLevel::Full;
@@ -229,7 +237,7 @@ void ModelDetailPage::refreshState() {
   const bool canCapture = !captured && ready.ok();
   captureBtn_->setEnabled(canCapture);
   saveBtn_->setEnabled(!captured && pending_ && !pending_->empty());
-  if (captured) hint_->setText("This model is captured and saved. To capture it again, discard the capture on the Properties tab.");
+  if (captured) hint_->setText("This model is valid: captured and saved together with its sensor. To capture it again, discard the capture on the Properties tab.");
   else if (!sensor && sensorCombo_->count() == 1)
     hint_->setText("No sensor is connected and calibrated: connect and calibrate one on the Sensor page first.");
   else if (!ready.ok()) hint_->setText(ready.problem);

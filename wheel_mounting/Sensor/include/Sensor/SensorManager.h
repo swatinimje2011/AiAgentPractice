@@ -37,9 +37,23 @@ class SensorManager {
   /// Its serial number is never reused; its name becomes free again.
   bool remove(const std::string& name);
 
-  /// Re-creates a saved sensor with its stored serial number (used when loading the configuration).
-  /// Same name rules as add(); keeps the serial counter ahead of every restored serial.
-  AddResult restore(const std::string& typeId, const std::string& name, const std::string& serial);
+  /// Re-creates a saved sensor with its stored serial number and Sensor ID (used when loading the
+  /// configuration). Same name rules as add(); keeps the serial counter ahead of every restored serial.
+  /// A stored `sensorId` below 1 (or already used by another sensor) is replaced by a new one.
+  AddResult restore(const std::string& typeId, const std::string& name, const std::string& serial, int sensorId = 0);
+
+  /// Sensor IDs are 1, 2, 3, ... and never reused, even after the sensor was deleted.
+  /// `idCounter` is the last one handed out (saved with the configuration).
+  int idCounter() const { return idCounter_; }
+  void setIdCounter(int value) { if (value > idCounter_) idCounter_ = value; }  ///< keeps the larger value
+  std::shared_ptr<ISensor> findById(int sensorId) const;
+
+  /// Empty string if `text` is an acceptable Sensor ID for `sensor` (a whole number >= 1 that no other
+  /// sensor has; at most 999999), otherwise a user-readable reason. `sensor` may keep its own ID.
+  std::string validateId(const std::string& text, const ISensor* sensor = nullptr) const;
+  /// Gives `sensor` the ID typed in `text`. Returns an empty string on success, otherwise the reason it was refused.
+  /// The ID counter moves up when needed, so automatic IDs never collide with a chosen one.
+  std::string changeId(const std::shared_ptr<ISensor>& sensor, const std::string& text);
 
   /// Last serial number handed out per prefix ("ENS" -> 3). Saved so serials are never reused,
   /// even after the sensor that had the highest number was deleted.
@@ -53,6 +67,7 @@ class SensorManager {
  private:
   std::vector<std::shared_ptr<ISensor>> sensors_;
   std::map<std::string, int> serialCounters_;  // per serial prefix
+  int idCounter_ = 0;
 };
 
 }  // namespace wm

@@ -23,9 +23,10 @@ int main() {
 
   // First save creates the folder and the file.
   wm::SensorConfig sc;
-  sc.sensors = {{"sim_ensenso", "Front Camera", "ENS-000001", R"({"handEye":{"poses":12}})"},
-                {"sim_ensenso", "Roof Camera", "ENS-000004", ""}};
+  sc.sensors = {{"sim_ensenso", "Front Camera", "ENS-000001", R"({"handEye":{"poses":12}})", 1},
+                {"sim_ensenso", "Roof Camera", "ENS-000004", "", 7}};
   sc.serialCounters = {{"ENS", 4}};
+  sc.idCounter = 9;
   CHECK(store.saveSensors(sc));
   CHECK(fs::exists(dir / "Sensor.json"));
   CHECK(!fs::exists(dir / "Sensor.json.tmp"));                 // temp file is gone
@@ -38,6 +39,18 @@ int main() {
   CHECK(rs && rs->sensors[1].calibration.empty());                             // none stays none
   CHECK(slurp(dir / "Sensor.json").find("\"calibration\": {") != std::string::npos);  // stored as an object, not a string
   CHECK(rs && rs->serialCounters.at("ENS") == 4);
+  CHECK(rs && rs->sensors[0].sensorId == 1 && rs->sensors[1].sensorId == 7 && rs->idCounter == 9);   // Sensor IDs come back
+  {  // zero / negative / non-numeric / missing IDs load as 0 ("none"), the manager then assigns a new one
+    { std::ofstream(dir / "Sensor.json") << R"({"idCounter":-3,"sensors":[
+        {"type":"sim_ensenso","name":"A","serial":"ENS-000001","id":0},
+        {"type":"sim_ensenso","name":"B","serial":"ENS-000002","id":-5},
+        {"type":"sim_ensenso","name":"C","serial":"ENS-000003","id":"7"},
+        {"type":"sim_ensenso","name":"D","serial":"ENS-000004"}]})"; }
+    auto old = store.loadSensors();
+    CHECK(old && old->sensors.size() == 4 && old->idCounter == 0);
+    for (int i = 0; old && i < 4; ++i) CHECK(old->sensors[i].sensorId == 0);
+    CHECK(store.saveSensors(sc));                                // put the good file back
+  }
 
   CHECK(store.saveInterfaces({{"kuka", "KUKA_1", 54600}, {"plc64", "Main PLC", 1234}}));
   CHECK(fs::exists(dir / "CommunicationInterface.json"));
@@ -73,12 +86,20 @@ int main() {
 
   // Applications
   {
-    CHECK(store.saveApplications({{"Mount_FL", "MDL-0001", "Front Camera", "Main PLC"}, {"Empty", "", "", ""}}));
+    wm::ApplicationConfig ac;
+    ac.apps = {{"Mount_FL", "MDL-0001", "Front Camera", "Main PLC", 2}, {"Empty", "", "", "", 5}};
+    ac.idCounter = 6;
+    CHECK(store.saveApplications(ac));
     CHECK(fs::exists(dir / "Application.json"));
     auto ra2 = store.loadApplications();
-    CHECK(ra2 && ra2->size() == 2 && (*ra2)[0].zeroMeasurementModelId == "MDL-0001" && (*ra2)[0].sensorName == "Front Camera" &&
-          (*ra2)[0].interfaceName == "Main PLC");
-    CHECK(ra2 && (*ra2)[1].name == "Empty" && (*ra2)[1].zeroMeasurementModelId.empty());
+    CHECK(ra2 && ra2->apps.size() == 2 && ra2->apps[0].zeroMeasurementModelId == "MDL-0001" && ra2->apps[0].sensorName == "Front Camera" &&
+          ra2->apps[0].interfaceName == "Main PLC");
+    CHECK(ra2 && ra2->apps[1].name == "Empty" && ra2->apps[1].zeroMeasurementModelId.empty());
+    CHECK(ra2 && ra2->apps[0].id == 2 && ra2->apps[1].id == 5 && ra2->idCounter == 6);                 // App IDs come back
+    { std::ofstream(dir / "Application.json") << R"({"applications":[{"name":"X","id":-1},{"name":"Y"},{"name":"Z","id":0}]})"; }
+    auto oldApps = store.loadApplications();
+    CHECK(oldApps && oldApps->apps.size() == 3 && oldApps->idCounter == 0 &&
+          oldApps->apps[0].id == 0 && oldApps->apps[1].id == 0 && oldApps->apps[2].id == 0);          // invalid -> none
     { std::ofstream(dir / "Application.json") << R"({"applications":[{"zeroMeasurementModelId":"x"}]})"; }   // name missing
     CHECK(!store.loadApplications() && !store.lastError().empty() && fs::exists(dir / "Application.json.corrupt"));
     { std::ofstream(dir / "Model.json") << "[1,2"; }
