@@ -18,8 +18,9 @@ set_target_properties(generate_cal_images PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Calibration/generate_cal_images.out
 
 add_executable(calibration_tests tests/calibration_tests.cpp)
-target_link_libraries(calibration_tests PRIVATE wm::Calibration)
+target_link_libraries(calibration_tests PRIVATE wm::Calibration GTest::gtest_main)
 set_target_properties(calibration_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Calibration/calibration_tests.out
-add_test(NAME calibration_tests COMMAND calibration_tests)
+# One maths thread per test: ctest already runs the tests side by side (faster, and no overload).
+gtest_discover_tests(calibration_tests DISCOVERY_MODE PRE_TEST PROPERTIES ENVIRONMENT OMP_NUM_THREADS=1)

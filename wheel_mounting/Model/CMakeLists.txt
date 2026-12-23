@@ -12,8 +12,8 @@ target_link_libraries(Model PUBLIC ${PCL_LIBRARIES})
 target_compile_definitions(Model PUBLIC ${PCL_DEFINITIONS})
 
 add_executable(model_tests tests/model_tests.cpp)
-target_link_libraries(model_tests PRIVATE wm::Model)
+target_link_libraries(model_tests PRIVATE wm::Model GTest::gtest_main)
 set_target_properties(model_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Model/model_tests.out
-add_test(NAME model_tests COMMAND model_tests)
+gtest_discover_tests(model_tests DISCOVERY_MODE PRE_TEST)

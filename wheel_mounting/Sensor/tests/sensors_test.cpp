@@ -1,55 +1,54 @@
+#include <gtest/gtest.h>
+
 #include <algorithm>
-#include <cstdio>
 
 #include "Sensor/SensorFactory.h"
 
-int main() {
-  int failures = 0;
-  auto& f = wm::SensorFactory::instance();
-  const auto list = f.available();
-  std::printf("Registered sensors: %zu\n", list.size());
-  if (list.size() != 1 || list[0].id != "sim_ensenso") { std::puts("FAIL: expected exactly the Ensenso"); ++failures; }
+TEST(SensorFactory, OffersExactlyTheEnsenso) {
+  const auto list = wm::SensorFactory::instance().available();
+  ASSERT_EQ(list.size(), 1u);
+  EXPECT_EQ(list[0].id, "sim_ensenso");
+}
 
-  for (const auto& e : list) {
-    std::printf("\n== %s (%s)\n   %s\n", e.displayName.c_str(), e.id.c_str(), e.description.c_str());
-    auto s = f.create(e.id);
-    if (!s) { std::puts("   FAIL: create"); ++failures; continue; }
-    if (s->grabCloud()) { std::puts("   FAIL: grab while disconnected returned data"); ++failures; }
-    if (!s->connect() || !s->isConnected()) { std::puts("   FAIL: connect"); ++failures; continue; }
-
-    auto c = s->grabCloud();
-    if (!c || c->empty()) { std::puts("   FAIL: empty cloud"); ++failures; continue; }
-
-    float zmin = 1e9f, zmax = -1e9f, xmin = 1e9f, xmax = -1e9f, ymin = 1e9f, ymax = -1e9f;
-    for (const auto& p : *c) {
-      zmin = std::min(zmin, p.z); zmax = std::max(zmax, p.z);
-      xmin = std::min(xmin, p.x); xmax = std::max(xmax, p.x);
-      ymin = std::min(ymin, p.y); ymax = std::max(ymax, p.y);
-    }
-    std::printf("   points: %zu\n   x: [%.3f, %.3f]  y: [%.3f, %.3f]  z: [%.3f, %.3f] m\n",
-                c->size(), xmin, xmax, ymin, ymax, zmin, zmax);
-    if (zmin < 0.2f || zmax > 30.f) { std::puts("   FAIL: z out of range"); ++failures; }
-
-    // Noise should change between frames, point count should stay similar.
-    auto c2 = s->grabCloud();
-    if (!c2 || c2->empty()) { std::puts("   FAIL: second frame"); ++failures; }
-    // The wheel under test changes what the simulated sensor sees: a bigger centre bore and bigger bolt holes let
-    // more of the car body (further away) show through.
-    auto farPoints = [&](const wm::WheelSpec& w) {
-      s->setWheelUnderTest(w);
-      auto cl = s->grabCloud();
-      size_t n = 0;
-      if (cl) for (const auto& p : *cl) if (p.z > 0.9f) ++n;
-      return n;
-    };
-    wm::WheelSpec small, big;
-    small.centreBoreMm = 60;  small.boltHoleDiameterMm = 12;
-    big.centreBoreMm = 110;   big.boltHoleDiameterMm = 20;
-    if (farPoints(big) <= farPoints(small)) { std::puts("   FAIL: wheel data has no effect on the cloud"); ++failures; }
-    s->disconnect();
-    if (s->grabCloud()) { std::puts("   FAIL: grab after disconnect"); ++failures; }
-    std::puts("   ok");
+class SimEnsensoTest : public ::testing::Test {
+ protected:
+  void SetUp() override { ASSERT_TRUE(s = wm::SensorFactory::instance().create("sim_ensenso")); }
+  void connect() {
+    ASSERT_TRUE(s->connect());
+    ASSERT_TRUE(s->isConnected());
   }
-  std::printf("\n%s\n", failures ? "TESTS FAILED" : "ALL TESTS PASSED");
-  return failures ? 1 : 0;
+  decltype(wm::SensorFactory::instance().create("")) s;
+};
+
+TEST_F(SimEnsensoTest, DeliversNothingWhileDisconnected) {
+  EXPECT_FALSE(s->grabCloud());
+  connect();
+  s->disconnect();
+  EXPECT_FALSE(s->grabCloud());
+}
+
+TEST_F(SimEnsensoTest, DeliversPointsInRange) {
+  connect();
+  for (int frame = 0; frame < 2; ++frame) {
+    const auto c = s->grabCloud();
+    ASSERT_TRUE(c);
+    ASSERT_FALSE(c->empty());
+    const auto [lo, hi] = std::minmax_element(c->begin(), c->end(), [](const auto& p, const auto& q) { return p.z < q.z; });
+    EXPECT_GE(lo->z, 0.2f);
+    EXPECT_LE(hi->z, 30.f);
+  }
+}
+
+// A bigger centre bore and bigger bolt holes let more of the car body (further away) show through.
+TEST_F(SimEnsensoTest, WheelUnderTestChangesTheCloud) {
+  connect();
+  const auto farPoints = [&](const wm::WheelSpec& w) {
+    s->setWheelUnderTest(w);
+    const auto cloud = s->grabCloud();
+    return cloud ? std::count_if(cloud->begin(), cloud->end(), [](const auto& p) { return p.z > 0.9f; }) : 0;
+  };
+  wm::WheelSpec small, big;
+  small.centreBoreMm = 60;  small.boltHoleDiameterMm = 12;
+  big.centreBoreMm = 110;   big.boltHoleDiameterMm = 20;
+  EXPECT_GT(farPoints(big), farPoints(small));
 }

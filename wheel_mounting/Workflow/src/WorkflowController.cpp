@@ -76,7 +76,23 @@ void WorkflowController::refuse(const std::string& command, const Failure& f) {
   out_.error = static_cast<std::uint16_t>(f.code);
   out_.pose = {};   // never leave an old result next to a failed command
   log("Error " + std::to_string(out_.error) + " " + errorName(out_.error) + " - " + error_);
-  if (onRun && f.code != ErrorCode::InvalidCommand) onRun(false);
+  if (f.code != ErrorCode::InvalidCommand) endRun(f.code);
+}
+
+void WorkflowController::startRun() {
+  running_ = true;
+  runStart_ = std::chrono::steady_clock::now();
+}
+
+void WorkflowController::endRun(ErrorCode error) {
+  RunResult r;
+  r.appId = runAppId_;
+  r.sensorId = runSensorId_;
+  r.error = error;
+  if (r.ok()) r.pose = out_.pose;
+  r.cycleMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - runStart_).count();
+  running_ = false;
+  if (onRun) onRun(r);
 }
 
 PlcTelegram WorkflowController::step(const PlcTelegram& in, const std::string& interfaceName) {
@@ -90,6 +106,7 @@ PlcTelegram WorkflowController::step(const PlcTelegram& in, const std::string& i
   if (command && (in.state & kReset)) {
     drop();
     phase_ = Phase::Idle;
+    startRun();
     answer(kReset);
     log("Reset: no App is running.");
     return out_;
@@ -100,7 +117,7 @@ PlcTelegram WorkflowController::step(const PlcTelegram& in, const std::string& i
     if (const Failure err = process(); !err) {
       phase_ = Phase::Done;
       answer(kDone);
-      if (onRun) onRun(true);
+      endRun(ErrorCode::None);
     } else {
       phase_ = Phase::Prepared;   // a new Scan may help
       cloud_.reset();
@@ -114,6 +131,7 @@ PlcTelegram WorkflowController::step(const PlcTelegram& in, const std::string& i
   const std::string name = commandText(in.state);
   switch (in.state) {
     case kReady:
+      if (!running_ || phase_ != Phase::Idle) startRun();   // otherwise the run began with the Reset before
       drop();
       phase_ = Phase::Ready;
       answer(kReady);
@@ -122,6 +140,9 @@ PlcTelegram WorkflowController::step(const PlcTelegram& in, const std::string& i
 
     case kPrepare: {
       if (phase_ == Phase::Idle) { refuse(name, {ErrorCode::InvalidCommand, "send Ready first"}); break; }
+      if (!running_ || phase_ != Phase::Ready) startRun();
+      runAppId_ = in.appId;
+      runSensorId_ = in.sensorId;
       drop();
       phase_ = Phase::Ready;
       if (const Failure err = prepare(in, interfaceName)) { drop(); refuse(name, err); break; }
@@ -132,6 +153,7 @@ PlcTelegram WorkflowController::step(const PlcTelegram& in, const std::string& i
 
     case kScan: {
       if (!app_) { refuse(name, {ErrorCode::InvalidCommand, "no App is prepared"}); break; }
+      if (!running_) startRun();   // next wheel of the same App
       cloud_.reset();
       lastScan_.reset();
       out_.pose = {};

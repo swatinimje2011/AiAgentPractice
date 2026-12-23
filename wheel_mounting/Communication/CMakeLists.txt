@@ -12,8 +12,8 @@ find_package(Threads REQUIRED)
 target_link_libraries(Communication PUBLIC Threads::Threads)
 
 add_executable(comm_tests tests/comm_tests.cpp)
-target_link_libraries(comm_tests PRIVATE wm::Communication)
+target_link_libraries(comm_tests PRIVATE wm::Communication GTest::gtest_main)
 set_target_properties(comm_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Communication/comm_tests.out
-add_test(NAME comm_tests COMMAND comm_tests)
+gtest_discover_tests(comm_tests DISCOVERY_MODE PRE_TEST)

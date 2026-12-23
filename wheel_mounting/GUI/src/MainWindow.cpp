@@ -9,6 +9,7 @@
 #include "GUI/CommunicationTab.h"
 #include "GUI/LiveViewTab.h"
 #include "GUI/ModelTab.h"
+#include "GUI/ResultTab.h"
 #include "GUI/SensorTab.h"
 #include "GUI/WorkflowRunner.h"
 
@@ -29,16 +30,19 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   modelTab_ = new ModelTab(modelManager_, manager_, appManager_);
   appTab_ = new AppTab(appManager_, modelManager_, manager_, commManager_);
 
+  resultTab_ = new ResultTab(*workflow_);
+
   pages_ = new QStackedWidget;
   pages_->addWidget(liveTab_);
   pages_->addWidget(sensorTab_);
   pages_->addWidget(commTab_);
   pages_->addWidget(modelTab_);
   pages_->addWidget(appTab_);
+  pages_->addWidget(resultTab_);
 
   nav_ = new QListWidget;
   nav_->setObjectName("navigation");
-  nav_->addItems({"Live View", "Sensor", "Communication Interface", "Model", "App"});
+  nav_->addItems({"Live View", "Sensor", "Communication Interface", "Model", "App", "Result"});
   nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   nav_->setMinimumWidth(80);
   nav_->setStyleSheet("QListWidget { font-size: 15px; } QListWidget::item { padding: 14px 10px; }");
@@ -73,7 +77,7 @@ MainWindow::MainWindow(const QString& configDir, QWidget* parent)
   connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) {
     pages_->setCurrentIndex(row);
     // Window headline follows the selected page.
-    static const char* const kTitles[] = {"Live View", "Sensor Setup", "Communication Interface Setup", "Model Setup", "App Setup"};
+    static const char* const kTitles[] = {"Live View", "Sensor Setup", "Communication Interface Setup", "Model Setup", "App Setup", "Result"};
     setWindowTitle(QString("Automatic Wheel Mounting - ") + kTitles[row]);
   });
   nav_->setCurrentRow(0);

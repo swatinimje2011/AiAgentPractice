@@ -29,6 +29,7 @@ add_library(GUI STATIC
   include/GUI/AddAppDialog.h
   include/GUI/AppDetailPage.h
   include/GUI/AppTab.h
+  include/GUI/ResultTab.h
   include/GUI/WorkflowRunner.h
   include/GUI/WorkflowWidget.h
   src/MainWindow.cpp
@@ -56,6 +57,7 @@ add_library(GUI STATIC
   src/AddAppDialog.cpp
   src/AppDetailPage.cpp
   src/AppTab.cpp
+  src/ResultTab.cpp
   src/WorkflowRunner.cpp
   src/WorkflowWidget.cpp
 )
@@ -76,9 +78,10 @@ endif()
 target_include_directories(GUI PUBLIC include)
 target_link_libraries(GUI PUBLIC Qt6::Widgets wm::Sensor wm::Communication wm::Configuration wm::Calibration wm::Model wm::Application wm::Workflow)
 
-add_executable(gui_tests tests/gui_tests.cpp tests/model_app_tests.cpp tests/workflow_gui_tests.cpp)
-target_link_libraries(gui_tests PRIVATE wm::GUI)
+add_executable(gui_tests tests/gui_tests.cpp tests/model_app_tests.cpp tests/workflow_gui_tests.cpp tests/qt_test_main.cpp)
+target_link_libraries(gui_tests PRIVATE wm::GUI GTest::gtest)
 set_target_properties(gui_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-add_test(NAME gui_tests COMMAND gui_tests)
+# One maths thread per test: ctest already runs the tests side by side (faster, and no overload).
+gtest_discover_tests(gui_tests DISCOVERY_MODE PRE_TEST PROPERTIES ENVIRONMENT OMP_NUM_THREADS=1)

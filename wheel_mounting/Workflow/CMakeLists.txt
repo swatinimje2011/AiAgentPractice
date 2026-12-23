@@ -14,8 +14,8 @@ target_link_libraries(Workflow PUBLIC wm::Sensor wm::Communication wm::Model wm:
                                PRIVATE wm::Calibration opencv_core opencv_imgproc)
 
 add_executable(workflow_tests tests/workflow_tests.cpp)
-target_link_libraries(workflow_tests PRIVATE wm::Workflow)
+target_link_libraries(workflow_tests PRIVATE wm::Workflow GTest::gtest_main)
 set_target_properties(workflow_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Workflow/workflow_tests.out
-add_test(NAME workflow_tests COMMAND workflow_tests)
+gtest_discover_tests(workflow_tests DISCOVERY_MODE PRE_TEST)

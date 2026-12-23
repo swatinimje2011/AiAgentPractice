@@ -5,8 +5,8 @@ add_library(wm::Application ALIAS Application)
 target_include_directories(Application PUBLIC include)
 
 add_executable(application_tests tests/application_tests.cpp)
-target_link_libraries(application_tests PRIVATE wm::Application)
+target_link_libraries(application_tests PRIVATE wm::Application GTest::gtest_main)
 set_target_properties(application_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Application/application_tests.out
-add_test(NAME application_tests COMMAND application_tests)
+gtest_discover_tests(application_tests DISCOVERY_MODE PRE_TEST)

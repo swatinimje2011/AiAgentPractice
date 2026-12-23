@@ -24,7 +24,11 @@ void WorkflowRunner::restart(Entry& e) {
   const WheelOffset offset = e.controller ? e.controller->simulatedOffset() : WheelOffset{};
   e.controller = std::make_unique<WorkflowController>(apps_, models_, sensors_);
   e.controller->setSimulatedOffset(offset);
-  e.controller->onRun = [this](bool ok) { ++(ok ? runsOk_ : runsFailed_); };
+  e.controller->onRun = [this](const RunResult& r) {
+    ++(r.ok() ? runsOk_ : runsFailed_);
+    results_.push_back(r);
+    emit runFinished();
+  };
   e.controller->onLog = [&e](const std::string& text) {   // map entries keep their address
     e.log << QTime::currentTime().toString("HH:mm:ss") + "  " + QString::fromStdString(text);
     if (e.log.size() > 200) e.log.removeFirst();

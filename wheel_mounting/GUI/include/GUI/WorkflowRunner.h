@@ -3,6 +3,7 @@
 #include <QStringList>
 #include <map>
 #include <memory>
+#include <vector>
 
 #include "Communication/CommInterfaceManager.h"
 #include "Workflow/WorkflowController.h"
@@ -30,6 +31,7 @@ class WorkflowRunner : public QObject {
   /// Runs of all interfaces since the application was started (not saved).
   int runsOk() const { return runsOk_; }
   int runsFailed() const { return runsFailed_; }
+  const std::vector<RunResult>& results() const { return results_; }   ///< oldest first; run number = index + 1
   /// What is wrong with this interface, e.g. "Error 301 AppIDNotFound" and the details; empty = nothing.
   QString problem(const std::shared_ptr<ICommInterface>& item);
   QStringList log(const std::shared_ptr<ICommInterface>& item) { return entry(item).log; }
@@ -39,6 +41,7 @@ class WorkflowRunner : public QObject {
 
  signals:
   void connectionLost();   ///< an interface was disconnected by its partner or the network
+  void runFinished();   ///< results() got one more entry
   void updated();   ///< a telegram, a state or the log of some interface changed
 
  private:
@@ -59,6 +62,7 @@ class WorkflowRunner : public QObject {
   std::map<std::shared_ptr<ICommInterface>, Entry> entries_;
   QTimer* timer_;
   int runsOk_ = 0, runsFailed_ = 0;
+  std::vector<RunResult> results_;
 };
 
 }  // namespace wm

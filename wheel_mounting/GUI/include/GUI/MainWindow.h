@@ -19,6 +19,7 @@ class AppTab;
 class CommunicationTab;
 class LiveViewTab;
 class ModelTab;
+class ResultTab;
 class SensorTab;
 class WorkflowRunner;
 
@@ -46,13 +47,14 @@ class MainWindow : public QMainWindow {
   ConfigBinding binding_;
   WorkflowRunner* workflow_;   // answers the PLC / robot, whatever page is shown
   QSplitter* splitter_;    // draggable separator between sidebar and page
-  QListWidget* nav_;       // left sidebar: Live View / Sensor / Communication Interface / Model / App
+  QListWidget* nav_;       // left sidebar: Live View / Sensor / Communication Interface / Model / App / Result
   QStackedWidget* pages_;  // page for the selected sidebar entry
   SensorTab* sensorTab_;
   LiveViewTab* liveTab_;
   CommunicationTab* commTab_;
   ModelTab* modelTab_;
   AppTab* appTab_;
+  ResultTab* resultTab_;
 };
 
 }  // namespace wm

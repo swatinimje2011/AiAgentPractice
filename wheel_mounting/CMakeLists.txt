@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Tests: Google Test, one executable per module (sensor: two). Run all with: ctest --test-dir build
+find_package(GTest REQUIRED)
+include(GoogleTest)
 enable_testing()
 
 # Each module is a self-contained library: <Module>/{include,src,tests}.
@@ -21,4 +24,5 @@ if(BUILD_GUI)
   add_subdirectory(GUI)
   add_subdirectory(PlcSimulator)   # second program: plays the PLC
   add_subdirectory(App)   # thin executable that wires the modules together
+  add_subdirectory(TestExplorer)   # third program: lists and runs all tests; keep it last (it collects the test programs above)
 endif()

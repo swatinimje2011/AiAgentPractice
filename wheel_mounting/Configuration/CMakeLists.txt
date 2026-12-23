@@ -8,8 +8,8 @@ target_include_directories(Configuration PUBLIC include)
 target_link_libraries(Configuration PUBLIC nlohmann_json::nlohmann_json)
 
 add_executable(config_tests tests/config_tests.cpp)
-target_link_libraries(config_tests PRIVATE wm::Configuration)
+target_link_libraries(config_tests PRIVATE wm::Configuration GTest::gtest_main)
 set_target_properties(config_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})   # wheel_mounting/Configuration/config_tests.out
-add_test(NAME config_tests COMMAND config_tests)
+gtest_discover_tests(config_tests DISCOVERY_MODE PRE_TEST)

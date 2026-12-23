@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -10,6 +11,15 @@
 #include "Workflow/WheelPose.h"
 
 namespace wm {
+
+/// One finished run.
+struct RunResult {
+  std::uint16_t appId = 0, sensorId = 0;      ///< as requested with Prepare
+  ErrorCode error = ErrorCode::None;          ///< why it failed
+  PoseDiff pose;                              ///< only when ok()
+  long long cycleMs = 0;                      ///< first command of the run (Reset, if sent) -> result, with the PLC's pauses
+  bool ok() const { return error == ErrorCode::None; }
+};
 
 /// Reacts to the telegrams of ONE communication interface (PLC or robot) and runs the requested App.
 ///
@@ -50,9 +60,9 @@ class WorkflowController {
   WheelOffset simulatedOffset() const { return offset_; }
 
   std::function<void(const std::string&)> onLog;   ///< one line per event
-  /// A run ended: true = Done with a result, false = Prepare, Scan or Process failed.
+  /// A run ended: Done with a result, or Prepare, Scan or Process failed.
   /// Commands in the wrong order (InvalidCommand) are not runs.
-  std::function<void(bool ok)> onRun;
+  std::function<void(const RunResult&)> onRun;
 
  private:
   struct Failure {
@@ -67,6 +77,8 @@ class WorkflowController {
   void drop();                             ///< no App is running any more
   void answer(std::uint8_t state);         ///< accepted: sets the state bit to send
   void refuse(const std::string& command, const Failure& f);
+  void startRun();                         ///< the cycle time counts from here
+  void endRun(ErrorCode error);
   void log(const std::string& text) const { if (onLog) onLog(text); }
 
   ApplicationManager& apps_;
@@ -78,6 +90,9 @@ class WorkflowController {
   PlcTelegram out_;
   std::string error_;
   WheelOffset offset_;
+  bool running_ = false;                       // a run has started and has no result yet
+  std::chrono::steady_clock::time_point runStart_;
+  std::uint16_t runAppId_ = 0, runSensorId_ = 0;
 
   // Fixed by Prepare, so later edits in the GUI do not change a running App.
   std::shared_ptr<AppItem> app_;

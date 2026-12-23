@@ -22,9 +22,9 @@ set_target_properties(plc_simulator PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})   # wheel_mounting/build/PlcSimulator.out
 
 # The tests run the simulator against the real application code.
-add_executable(plc_simulator_tests tests/plc_simulator_tests.cpp)
-target_link_libraries(plc_simulator_tests PRIVATE PlcSim wm::GUI)
+add_executable(plc_simulator_tests tests/plc_simulator_tests.cpp ../GUI/tests/qt_test_main.cpp)
+target_link_libraries(plc_simulator_tests PRIVATE PlcSim wm::GUI GTest::gtest)
 set_target_properties(plc_simulator_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-add_test(NAME plc_simulator_tests COMMAND plc_simulator_tests)
+gtest_discover_tests(plc_simulator_tests DISCOVERY_MODE PRE_TEST)
