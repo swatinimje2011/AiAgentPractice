@@ -8,6 +8,7 @@
 
 #include "GUI/CloudView.h"
 #include "GUI/SensorImages.h"   // connectionColor
+#include "GUI/Theme.h"
 #include "GUI/WorkflowRunner.h"
 #include "Sensor/SensorManager.h"
 
@@ -19,9 +20,10 @@ const char* const kStateNames[] = {"Reset", "Ready", "Prepare", "Scan", "Process
 QFrame* makeTile(const char* name, QLabel*& title, QVBoxLayout*& lay) {
   auto* f = new QFrame;
   f->setObjectName(name);
-  f->setStyleSheet(QString("QFrame#%1 { background: palette(base); border: 1px solid #c8ccd0; border-radius: 8px; }").arg(name));
+  f->setStyleSheet(QString("QFrame#%1 { background: %2; border: 1px solid %3; border-top: 3px solid %4; border-radius: 8px; }")
+                       .arg(name, theme::kCard, theme::kBorder, theme::kAccent));
   title = new QLabel;
-  title->setStyleSheet("font-size: 14px; font-weight: bold;");
+  title->setStyleSheet(QString("font-size: 14px; font-weight: bold; color: %1;").arg(theme::kNavy));
   lay = new QVBoxLayout(f);
   lay->addWidget(title);
   return f;

@@ -32,6 +32,7 @@ add_library(GUI STATIC
   include/GUI/ResultTab.h
   include/GUI/SettingsTab.h
   include/GUI/SlideSwitch.h
+  include/GUI/Theme.h
   include/GUI/PlcSimulatorProcess.h
   include/GUI/WorkflowRunner.h
   include/GUI/WorkflowWidget.h
@@ -63,6 +64,7 @@ add_library(GUI STATIC
   src/ResultTab.cpp
   src/SettingsTab.cpp
   src/SlideSwitch.cpp
+  src/Theme.cpp
   src/PlcSimulatorProcess.cpp
   src/WorkflowRunner.cpp
   src/WorkflowWidget.cpp

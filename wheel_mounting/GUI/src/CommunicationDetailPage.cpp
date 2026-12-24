@@ -36,6 +36,7 @@ CommunicationDetailPage::CommunicationDetailPage(CommInterfaceManager& manager, 
   description_->setWordWrap(true);
   status_ = new QLabel;
   toggleBtn_ = new QPushButton;
+  toggleBtn_->setProperty("primary", true);   // see Theme.h
   toggleBtn_->setObjectName("toggleConnectionButton");
   toggleBtn_->setMinimumHeight(34);
   port_ = new QSpinBox;

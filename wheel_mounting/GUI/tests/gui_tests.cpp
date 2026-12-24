@@ -24,6 +24,7 @@
 
 #include "../../Communication/tests/FakePlc.h"
 #include "Communication/CommInterfaceManager.h"
+#include "GUI/Theme.h"
 #include "GUI/AddItemDialog.h"
 #include "GUI/AddSensorDialog.h"
 #include "GUI/CalibrationWidget.h"
@@ -987,4 +988,26 @@ TEST_F(SensorTabTest, ListViewHasATrashButtonPerRow) {
   rowTrash->click();
   EXPECT_TRUE(tm.sensors().empty());
   EXPECT_EQ(table->rowCount(), 0);
+}
+
+TEST(Theme, ColoursTheApplicationAndKeepsTheStateColours) {
+  using namespace wm;
+  const QString style = qApp->style()->objectName(), sheet = qApp->styleSheet();
+  const QPalette before = qApp->palette();
+  applyTheme(*qApp);
+  EXPECT_EQ(qApp->palette().color(QPalette::Window), QColor(theme::kPage));
+  EXPECT_EQ(qApp->palette().color(QPalette::Highlight), QColor(theme::kAccent));
+  EXPECT_FALSE(qApp->styleSheet().contains('@'));   // every colour name was replaced
+  {
+    QPushButton add("Add"), other("Other");
+    add.setProperty("primary", true);
+    for (auto* b : {&add, &other}) b->resize(120, 30);
+    const auto fill = [](QPushButton& b) { return b.grab().toImage().pixelColor(8, 15); };
+    EXPECT_EQ(fill(add), QColor(theme::kAccent));
+    EXPECT_EQ(fill(other), QColor(theme::kCard));
+    EXPECT_NE(connectionColor(true), connectionColor(false));
+  }
+  qApp->setStyleSheet(sheet);
+  qApp->setPalette(before);
+  qApp->setStyle(style);
 }

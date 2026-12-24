@@ -7,13 +7,15 @@
 #include <algorithm>
 #include <cmath>
 
+#include "GUI/Theme.h"
+
 namespace wm {
 
 CloudView::CloudView(QWidget* parent) : QWidget(parent) {
   setMinimumSize(480, 360);
   setAutoFillBackground(true);
   QPalette p = palette();
-  p.setColor(QPalette::Window, QColor(20, 22, 26));
+  p.setColor(QPalette::Window, QColor(theme::kViewDark));
   setPalette(p);
 }
 

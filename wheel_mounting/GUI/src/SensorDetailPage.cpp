@@ -57,6 +57,7 @@ SensorDetailPage::SensorDetailPage(SensorManager& manager, QWidget* parent)
   form->addRow("Status:", status_);
 
   toggleBtn_ = new QPushButton;
+  toggleBtn_->setProperty("primary", true);   // see Theme.h
   toggleBtn_->setObjectName("toggleConnectionButton");
   toggleBtn_->setMinimumHeight(34);
 

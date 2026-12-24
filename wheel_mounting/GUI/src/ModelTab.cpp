@@ -35,6 +35,7 @@ QString sensorText(const WheelModel& m, const SensorManager& sensors) {
 ModelTab::ModelTab(ModelManager& models, SensorManager& sensors, ApplicationManager& apps, QWidget* parent)
     : QWidget(parent), models_(models), sensors_(sensors), apps_(apps) {
   auto* add = new QPushButton("Add Model...");
+  add->setProperty("primary", true);   // see Theme.h
   add->setObjectName("addModelButton");
   tileBtn_ = new QToolButton;
   tileBtn_->setText("Tile View");

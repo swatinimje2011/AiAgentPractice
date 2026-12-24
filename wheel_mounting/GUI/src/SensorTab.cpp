@@ -31,6 +31,7 @@ CalibrationLevel levelOf(const ISensor& s) { return CalibrationSession::levelOf(
 SensorTab::SensorTab(SensorManager& manager, QWidget* parent) : QWidget(parent), manager_(manager) {
   // ---- overview page ----
   auto* add = new QPushButton("Add Sensor...");
+  add->setProperty("primary", true);   // see Theme.h
   tileBtn_ = new QToolButton;
   tileBtn_->setText("Tile View");
   listBtn_ = new QToolButton;

@@ -115,8 +115,10 @@ ModelDetailPage::ModelDetailPage(ModelManager& models, SensorManager& sensors, A
   hint_->setObjectName("captureHint");
   hint_->setWordWrap(true);
   captureBtn_ = new QPushButton("Capture");
+  captureBtn_->setProperty("primary", true);   // see Theme.h
   captureBtn_->setObjectName("captureButton");
   saveBtn_ = new QPushButton("Save Model");
+  saveBtn_->setProperty("primary", true);   // see Theme.h
   saveBtn_->setObjectName("saveModelButton");
   view_ = new CloudView;
 

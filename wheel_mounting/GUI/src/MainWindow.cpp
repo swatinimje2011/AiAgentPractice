@@ -52,8 +52,8 @@ MainWindow::MainWindow(const QString& configDir, const QString& plcSimulator, QW
   nav_->setObjectName("navigation");
   nav_->addItems({"Live View", "Sensor", "Communication Interface", "Model", "App", "Result", "Settings"});
   nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  nav_->setMinimumWidth(80);
-  nav_->setStyleSheet("QListWidget { font-size: 15px; } QListWidget::item { padding: 14px 10px; }");
+  nav_->setMinimumWidth(92);
+  nav_->setStyleSheet("QListWidget { font-size: 15px; } QListWidget::item { padding: 14px 4px; }");
 
   // Draggable separator between the sidebar and the page.
   splitter_ = new QSplitter(Qt::Horizontal);
@@ -64,7 +64,7 @@ MainWindow::MainWindow(const QString& configDir, const QString& plcSimulator, QW
   splitter_->addWidget(pages_);
   splitter_->setStretchFactor(0, 0);  // the page takes extra space when the window grows
   splitter_->setStretchFactor(1, 1);
-  const int navWidth = nav_->sizeHintForColumn(0) + 40;  // initially wide enough for the longest entry
+  const int navWidth = nav_->sizeHintForColumn(0) + 48;  // initially wide enough for the longest entry
   splitter_->setSizes({navWidth, 1100 - navWidth});
   setCentralWidget(splitter_);
 

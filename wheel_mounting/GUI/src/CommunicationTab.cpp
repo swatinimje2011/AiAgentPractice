@@ -20,6 +20,7 @@ namespace wm {
 CommunicationTab::CommunicationTab(CommInterfaceManager& manager, WorkflowRunner* runner, QWidget* parent)
     : QWidget(parent), manager_(manager) {
   auto* add = new QPushButton("Add Interface...");
+  add->setProperty("primary", true);   // see Theme.h
   add->setObjectName("addInterfaceButton");
 
   tiles_ = new QListWidget;

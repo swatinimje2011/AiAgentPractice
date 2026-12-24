@@ -50,6 +50,7 @@ AppTab::AppTab(ApplicationManager& apps, ModelManager& models, SensorManager& se
   for (const auto& i : interfaces_.interfaces()) interfaceSnapshot_.emplace_back(i, i->name());
 
   auto* add = new QPushButton("Add App...");
+  add->setProperty("primary", true);   // see Theme.h
   add->setObjectName("addAppButton");
   tileBtn_ = new QToolButton;
   tileBtn_->setText("Tile View");

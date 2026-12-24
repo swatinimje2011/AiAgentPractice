@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 
 #include "Calibration/CalibrationSession.h"
+#include "GUI/Theme.h"
 
 namespace wm {
 
@@ -107,7 +108,7 @@ CalibrationWidget::CalibrationWidget(QWidget* parent) : QWidget(parent) {
   image_->setAlignment(Qt::AlignCenter);
   image_->setMinimumSize(320, 256);
   image_->installEventFilter(this);   // the picture follows the size of its area
-  image_->setStyleSheet("background: #1c1e22; color: #999;");
+  image_->setStyleSheet(QString("background: %1; color: #999;").arg(theme::kViewDark));
 
   auto* split = new QSplitter(Qt::Horizontal);   // draggable separator between controls and image
   split->setObjectName("calibrationSplitter");

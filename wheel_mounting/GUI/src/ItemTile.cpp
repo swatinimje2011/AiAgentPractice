@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 
 #include "GUI/SensorImages.h"
+#include "GUI/Theme.h"
 
 namespace wm {
 
@@ -16,7 +17,8 @@ ItemTile::ItemTile(const QString& name, const QPixmap& picture, QWidget* parent)
   setObjectName("itemTile");
   setAttribute(Qt::WA_StyledBackground, true);
   setCursor(Qt::PointingHandCursor);
-  setStyleSheet("#itemTile { border-radius: 8px; } #itemTile:hover { background: rgba(80,120,200,40); }");
+  setStyleSheet(QString("#itemTile { background: %1; border: 1px solid %2; border-radius: 8px; } #itemTile:hover { background: %3; border-color: %4; }")
+                    .arg(theme::kCard, theme::kBorder, theme::kHover, theme::kAccent));
 
   auto* pic = new QLabel;
   pic->setPixmap(picture);
