@@ -1,9 +1,11 @@
 // GUI tests of the PLC workflow: a PLC on this computer sends commands; the "Workflow" tab, Live View and Result page follow.
 #include "QtTest.h"
 
+#include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTableView>
 #include <cmath>
@@ -89,8 +91,9 @@ TEST_F(WorkflowGuiTest, StartsDisconnectedAndEmpty) {
   EXPECT_TRUE(liveText("liveState").isEmpty());
   EXPECT_EQ(liveText("runCounter"), "0");
   EXPECT_EQ(table->rowCount(), 0);
-  EXPECT_EQ(table->columnCount(), 11);
+  EXPECT_EQ(table->columnCount(), 12);
   EXPECT_EQ(table->headerData(0, Qt::Horizontal).toString(), "Run\nCounter");
+  EXPECT_EQ(table->headerData(1, Qt::Horizontal).toString(), "Date and\nTime of Day");
 
   auto* tabs = page.findChild<QTabWidget*>();
   EXPECT_EQ(tabs->count(), 2);
@@ -155,13 +158,16 @@ TEST_F(WorkflowGuiTest, CompleteRunIsShownEverywhere) {
   EXPECT_EQ(runner.runsFailed(), 0);
   EXPECT_EQ(table->rowCount(), 1);
   EXPECT_EQ(cell(0, 0), "1");
-  EXPECT_EQ(cell(0, 1), "300");
-  EXPECT_EQ(cell(0, 2), "1");
-  EXPECT_EQ(cell(0, 3), "Passed");
-  EXPECT_EQ(cell(0, 4), QString::number(runner.results()[0].pose.xMm, 'f', 1));
-  EXPECT_NEAR(cell(0, 4).toDouble(), 20, 0.8);
-  EXPECT_NEAR(cell(0, 7).toDouble(), 5, 0.4);
-  EXPECT_GT(cell(0, 10).toInt(), 0);
+  const QDateTime ended = QDateTime::fromString(cell(0, 1), "yyyy-MM-dd  HH:mm:ss");
+  ASSERT_TRUE(ended.isValid());
+  EXPECT_LE(std::abs(ended.secsTo(QDateTime::currentDateTime())), 5);
+  EXPECT_EQ(cell(0, 2), "300");
+  EXPECT_EQ(cell(0, 3), "1");
+  EXPECT_EQ(cell(0, 4), "Passed");
+  EXPECT_EQ(cell(0, 5), QString::number(runner.results()[0].pose.xMm, 'f', 1));
+  EXPECT_NEAR(cell(0, 5).toDouble(), 20, 0.8);
+  EXPECT_NEAR(cell(0, 8).toDouble(), 5, 0.4);
+  EXPECT_GT(cell(0, 11).toInt(), 0);
   send(kReset);                           // the next job starts without the old scan
   EXPECT_TRUE(waitFor([&] { return answer() == kReset; }));
   EXPECT_EQ(liveText("scanTitle"), "No scan yet");
@@ -200,14 +206,39 @@ TEST_F(WorkflowGuiTest, FailedRunIsCountedAndListedOnTop) {
   EXPECT_TRUE(liveText("runDetail").contains("Failed: 1"));
   EXPECT_EQ(table->rowCount(), 2);
   EXPECT_EQ(cell(0, 0), "2");
-  EXPECT_EQ(cell(0, 1), "300");
-  EXPECT_EQ(cell(0, 3), "Failed (101 SensorConnectionError)");
+  EXPECT_EQ(cell(0, 2), "300");
+  EXPECT_EQ(cell(0, 4), "Failed (101 SensorConnectionError)");
   // newest on top
-  EXPECT_EQ(cell(0, 4), "-");
-  EXPECT_EQ(cell(0, 9), "-");
+  EXPECT_EQ(cell(0, 5), "-");
+  EXPECT_EQ(cell(0, 10), "-");
   EXPECT_EQ(cell(1, 0), "1");
-  EXPECT_EQ(cell(1, 3), "Passed");
+  EXPECT_EQ(cell(1, 4), "Passed");
   { WorkflowRunner restarted(interfaces, apps, models, sensors); EXPECT_EQ(restarted.runsOk() + restarted.runsFailed(), 0); EXPECT_TRUE(restarted.results().empty()); }
+}
+
+TEST_F(WorkflowGuiTest, NumberOfResultsShownCanBeLimited) {
+  auto* limit = results.findChild<QSpinBox*>("resultLimit");
+  ASSERT_TRUE(limit);
+  EXPECT_EQ(limit->minimum(), 1);
+  EXPECT_EQ(limit->maximum(), 500);
+  EXPECT_EQ(limit->value(), 100);
+  ASSERT_NO_FATAL_FAILURE(connectPlc());
+  ASSERT_NO_FATAL_FAILURE(prepare());
+  ASSERT_NO_FATAL_FAILURE(scanAndProcess());
+  ASSERT_NO_FATAL_FAILURE(scanAndProcess());
+  ASSERT_NO_FATAL_FAILURE(scanAndProcess());
+  EXPECT_EQ(table->rowCount(), 3);
+  limit->setValue(2);                     // the newest stay
+  EXPECT_EQ(table->rowCount(), 2);
+  EXPECT_EQ(cell(0, 0), "3");
+  EXPECT_EQ(cell(1, 0), "2");
+  ASSERT_NO_FATAL_FAILURE(scanAndProcess());
+  EXPECT_EQ(table->rowCount(), 2);        // a new run pushes the oldest one out
+  EXPECT_EQ(cell(0, 0), "4");
+  EXPECT_EQ(cell(1, 0), "3");
+  limit->setValue(500);                   // hidden runs come back
+  EXPECT_EQ(table->rowCount(), 4);
+  EXPECT_EQ(cell(3, 0), "1");
 }
 
 TEST_F(WorkflowGuiTest, PlcSwitchedOffIsReported) {

@@ -11,6 +11,7 @@ class CloudView : public QWidget {
   Q_OBJECT
  public:
   explicit CloudView(QWidget* parent = nullptr);
+  bool hasCloud() const { return cloud_ != nullptr; }
 
  public slots:
   void setCloud(wm::CloudPtr cloud);

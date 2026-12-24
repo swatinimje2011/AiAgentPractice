@@ -19,12 +19,14 @@ class SensorManager;
 
 /// Embedded page of one App: editable name, the ZeroMeasurement model (chosen from the captured
 /// models), the sensor (only connected + calibrated ones are listed) and the communication interface (only connected ones), with a preview of the ZeroMeasurement cloud.
+/// A Reset from the App's PLC / robot empties the preview until the next command; the saved model is not touched.
 class AppDetailPage : public QWidget {
   Q_OBJECT
  public:
   AppDetailPage(ApplicationManager& apps, ModelManager& models, SensorManager& sensors, CommInterfaceManager& interfaces,
                 QWidget* parent = nullptr);
   void showApp(std::shared_ptr<AppItem> app);
+  void onWorkflowUpdated();   ///< a telegram or state changed: empties / restores the preview
 
  signals:
   void backRequested();
@@ -35,7 +37,9 @@ class AppDetailPage : public QWidget {
 
  private:
   void rebuildCombos();
-  void refreshPreview();
+  bool isReset() const;       ///< the App's PLC / robot sent Reset and no other command since
+  void refreshPreview();      ///< empty while isReset()
+  void showPreview();
   void onNameEdited();
   void onNameFinished();
   void onIdEdited();
@@ -49,6 +53,7 @@ class AppDetailPage : public QWidget {
   SensorManager& sensors_;
   CommInterfaceManager& interfaces_;
   std::shared_ptr<AppItem> app_;
+  bool cleared_ = false;      // the preview is empty because of a Reset
 
   QLabel *title_, *nameError_, *idError_, *zeroInfo_;
   QLineEdit* appId_;

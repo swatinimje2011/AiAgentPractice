@@ -3,9 +3,13 @@
 
 #include <unistd.h>
 
+#include <QDateTime>
+#include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
+#include <QStatusBar>
 #include <QSpinBox>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -34,6 +38,7 @@
 #include "GUI/SensorDetailPage.h"
 #include "GUI/SensorImages.h"
 #include "GUI/SensorTab.h"
+#include "GUI/SlideSwitch.h"
 #include "GUI/WorkflowRunner.h"
 #include "Sensor/SensorManager.h"
 
@@ -355,6 +360,46 @@ TEST_F(ConfigFolderTest, DamagedFileIsSetAsideAndTheOthersStillLoad) {
   EXPECT_EQ(w4.commManager().interfaces().size(), 1);          // the other file is still fine
 }
 
+TEST_F(ConfigFolderTest, MissingPlcSimulatorIsReportedAndTheOptionIsKept) {
+  const QString missing = cfgPath() + "/NoSuchProgram.out";
+  {
+    wm::MainWindow w(cfgPath(), missing);
+    auto* option = w.findChild<QCheckBox*>("startWithPlcSimulator");
+    ASSERT_TRUE(option);
+    EXPECT_FALSE(option->isChecked());   // off until the user wants it
+    option->click();
+    auto* status = w.findChild<QLabel*>("plcSimulatorStatus");
+    EXPECT_TRUE(waitFor([&] { return status->text().contains("NoSuchProgram.out"); }));
+  }
+  EXPECT_NE(slurp(cfg / "App.json").find("\"startWithPlcSimulator\": true"), std::string::npos);
+  wm::MainWindow w2(cfgPath(), missing);
+  EXPECT_TRUE(w2.findChild<QCheckBox*>("startWithPlcSimulator")->isChecked());
+}
+
+TEST(SlideSwitch, AClickMovesTheKnobAndChangesTheColour) {
+  wm::SlideSwitch s("Option");
+  s.setFocusPolicy(Qt::NoFocus);   // the images are compared without the focus frame
+  s.resize(s.sizeHint());
+  s.show();
+  const auto at = [&](double x) { return s.grab().toImage().pixelColor(static_cast<int>(x), s.height() / 2); };
+  const auto isGreen = [](const QColor& c) { return c.green() > c.blue() + 40; };
+  EXPECT_FALSE(isGreen(at(12)));
+  const QPointF middle(s.width() / 2.0, s.height() / 2.0);
+  const auto click = [&] {
+    for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+      QMouseEvent e(type, middle, s.mapToGlobal(middle), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(&s, &e);
+    }
+  };
+  const QImage off = s.grab().toImage();
+  click();
+  EXPECT_TRUE(s.isChecked());
+  EXPECT_TRUE(waitFor([&] { return isGreen(at(12)) && at(12).lightness() < at(50).lightness(); }, 2000));   // knob is on the right
+  click();
+  EXPECT_FALSE(s.isChecked());
+  EXPECT_TRUE(waitFor([&] { return s.grab().toImage() == off; }, 2000));
+}
+
 // ---- Calibration tab: step 1 camera, step 2 hand-eye ----
 
 class CalibrationWidgetTest : public ::testing::Test {
@@ -511,7 +556,7 @@ class MainWindowTest : public ConfigFolderTest {
 };
 
 TEST_F(MainWindowTest, HeadlineFollowsTheSelectedPage) {
-  EXPECT_EQ(nav->count(), 6);
+  EXPECT_EQ(nav->count(), 7);
   nav->setCurrentRow(0);
   EXPECT_EQ(w.windowTitle(), "Automatic Wheel Mounting - Live View");
   nav->setCurrentRow(1);
@@ -525,8 +570,31 @@ TEST_F(MainWindowTest, HeadlineFollowsTheSelectedPage) {
   nav->setCurrentRow(5);
   EXPECT_EQ(nav->currentItem()->text(), "Result");
   EXPECT_EQ(w.windowTitle(), "Automatic Wheel Mounting - Result");
+  nav->setCurrentRow(6);
+  EXPECT_EQ(nav->currentItem()->text(), "Settings");
+  EXPECT_EQ(w.windowTitle(), "Automatic Wheel Mounting - Settings");
   nav->setCurrentRow(0);
   EXPECT_EQ(w.windowTitle(), "Automatic Wheel Mounting - Live View");
+}
+
+TEST_F(MainWindowTest, ClockIsShownOnEveryPageAndRuns) {
+  w.show();
+  auto* clock = w.findChild<QLabel*>("clock");
+  ASSERT_TRUE(clock);
+  const QString format = "yyyy-MM-dd  HH:mm:ss";
+  for (int page = 0; page < nav->count(); ++page) {
+    nav->setCurrentRow(page);
+    w.statusBar()->showMessage("Configuration saved");   // a message does not cover it
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(clock->isVisible());
+    const QPoint corner = clock->mapTo(&w, clock->rect().bottomRight());
+    EXPECT_GT(corner.x(), w.width() - 40);
+    EXPECT_GT(corner.y(), w.height() - 20);
+  }
+  const QDateTime first = QDateTime::fromString(clock->text(), format);
+  ASSERT_TRUE(first.isValid());
+  EXPECT_LE(std::abs(first.secsTo(QDateTime::currentDateTime())), 2);
+  EXPECT_TRUE(waitFor([&] { return QDateTime::fromString(clock->text(), format) > first; }, 3000));
 }
 
 TEST_F(MainWindowTest, SidebarWidthCanBeDragged) {

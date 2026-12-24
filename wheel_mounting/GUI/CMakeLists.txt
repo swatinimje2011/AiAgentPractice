@@ -30,6 +30,9 @@ add_library(GUI STATIC
   include/GUI/AppDetailPage.h
   include/GUI/AppTab.h
   include/GUI/ResultTab.h
+  include/GUI/SettingsTab.h
+  include/GUI/SlideSwitch.h
+  include/GUI/PlcSimulatorProcess.h
   include/GUI/WorkflowRunner.h
   include/GUI/WorkflowWidget.h
   src/MainWindow.cpp
@@ -58,6 +61,9 @@ add_library(GUI STATIC
   src/AppDetailPage.cpp
   src/AppTab.cpp
   src/ResultTab.cpp
+  src/SettingsTab.cpp
+  src/SlideSwitch.cpp
+  src/PlcSimulatorProcess.cpp
   src/WorkflowRunner.cpp
   src/WorkflowWidget.cpp
 )

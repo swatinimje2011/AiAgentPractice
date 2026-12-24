@@ -209,6 +209,7 @@ bool ConfigStore::saveApp(const AppConfig& c) {
   json j;
   j["version"] = c.version;
   j["appName"] = c.appName;
+  j["startWithPlcSimulator"] = c.startWithPlcSimulator;
   return writeFile(kAppFile, j.dump(2));
 }
 
@@ -220,6 +221,7 @@ std::optional<AppConfig> ConfigStore::loadApp() {
     AppConfig c;
     c.version = j.at("version").get<int>();
     c.appName = j.at("appName").get<std::string>();
+    c.startWithPlcSimulator = j.value("startWithPlcSimulator", false);   // not in older files
     return c;
   } catch (const std::exception& e) {
     quarantine(kAppFile, e.what());

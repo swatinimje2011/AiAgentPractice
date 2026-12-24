@@ -196,6 +196,19 @@ TEST_F(ConfigStoreTest, InvalidAppIdsLoadAsNone) {
   EXPECT_EQ(oldApps->apps[2].id, 0);
 }
 
+TEST_F(ConfigStoreTest, StartWithPlcSimulatorIsSavedAndOffInOlderFiles) {
+  wm::AppConfig c;
+  c.startWithPlcSimulator = true;
+  EXPECT_TRUE(store.saveApp(c));
+  auto loaded = store.loadApp();
+  ASSERT_TRUE(loaded);
+  EXPECT_TRUE(loaded->startWithPlcSimulator);
+  write("App.json", R"({"appName":"WheelMounting","version":1})");
+  loaded = store.loadApp();
+  ASSERT_TRUE(loaded);
+  EXPECT_FALSE(loaded->startWithPlcSimulator);
+}
+
 // Damaged files: loading fails with an error, the bad file is kept aside.
 TEST_F(ConfigStoreTest, CorruptFilesAreSetAside) {
   write("Sensor.json", "{ this is not json");

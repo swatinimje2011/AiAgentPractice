@@ -91,6 +91,7 @@ void WorkflowController::endRun(ErrorCode error) {
   r.error = error;
   if (r.ok()) r.pose = out_.pose;
   r.cycleMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - runStart_).count();
+  r.finishedAt = std::chrono::system_clock::now();
   running_ = false;
   if (onRun) onRun(r);
 }

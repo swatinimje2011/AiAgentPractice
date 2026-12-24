@@ -50,6 +50,7 @@ struct ApplicationConfig {
 struct AppConfig {
   int version = 1;
   std::string appName = "WheelMounting";
+  bool startWithPlcSimulator = false;  ///< Settings page: open the PLC Simulator together with the application
 };
 
 /// Reads/writes the configuration files in one directory (created on the first save):

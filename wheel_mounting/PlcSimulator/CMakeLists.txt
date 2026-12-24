@@ -24,6 +24,9 @@ set_target_properties(plc_simulator PROPERTIES
 # The tests run the simulator against the real application code.
 add_executable(plc_simulator_tests tests/plc_simulator_tests.cpp ../GUI/tests/qt_test_main.cpp)
 target_link_libraries(plc_simulator_tests PRIVATE PlcSim wm::GUI GTest::gtest)
+# One test lets the application start and close the real simulator program.
+add_dependencies(plc_simulator_tests plc_simulator)
+target_compile_definitions(plc_simulator_tests PRIVATE PLC_SIMULATOR_PROGRAM="$<TARGET_FILE:plc_simulator>")
 set_target_properties(plc_simulator_tests PROPERTIES
   SUFFIX ".out"
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})

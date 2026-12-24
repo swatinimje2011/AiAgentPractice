@@ -21,6 +21,7 @@
 #include "GUI/AddModelDialog.h"
 #include "GUI/AppDetailPage.h"
 #include "GUI/AppTab.h"
+#include "GUI/CloudView.h"
 #include "GUI/ConfigBinding.h"
 #include "GUI/ItemTile.h"
 #include "GUI/MainWindow.h"
@@ -452,6 +453,37 @@ TEST_F(AppTabTest, ChoicesAreSavedAndShown) {
   flushDeletes();
   for (auto* l : appTab->findChild<ItemTile*>()->findChildren<QLabel*>("statusDot"))
     EXPECT_EQ(l->property("dotColor").value<QColor>(), connectionColor(true));        // all three set: green
+}
+
+TEST_F(AppTabTest, ResetEmptiesThePreviewUntilTheNextCommand) {
+  ASSERT_NO_FATAL_FAILURE(chooseAll());
+  auto* view = detail->findChild<CloudView*>();
+  auto send = [&](std::uint8_t state) {
+    PlcTelegram c;
+    c.state = state;
+    robot.send(encode(c));
+    return waitFor([&] { return decode(robot.received()).state == state; });
+  };
+  EXPECT_TRUE(view->hasCloud());
+  ASSERT_TRUE(send(kReady));
+  EXPECT_TRUE(view->hasCloud());
+  ASSERT_TRUE(send(kReset));
+  EXPECT_FALSE(view->hasCloud());
+  reopenPage();
+  EXPECT_FALSE(view->hasCloud());                                 // still empty after visiting another page
+  // only the display: the saved model stays
+  EXPECT_EQ(app->zeroMeasurementModelId, "MDL-0001");
+  EXPECT_TRUE(w.modelManager().find("Wheel_1")->hasCapture());
+  EXPECT_TRUE(fs::exists(cfg / "Models" / "MDL-0001.pcd"));
+
+  choose(zero, 1);                                                // choosing a model shows it, the next Reset empties again
+  EXPECT_TRUE(view->hasCloud());
+  ASSERT_TRUE(send(kReady));
+  EXPECT_TRUE(view->hasCloud());
+  ASSERT_TRUE(send(kReset));
+  EXPECT_FALSE(view->hasCloud());
+  choose(iface, 0);                                               // not this App's robot any more
+  EXPECT_TRUE(view->hasCloud());
 }
 
 TEST_F(AppTabTest, UsedSensorStaysListedWhenItIsNoLongerReady) {

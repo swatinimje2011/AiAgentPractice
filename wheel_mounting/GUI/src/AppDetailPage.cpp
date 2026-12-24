@@ -153,7 +153,25 @@ void AppDetailPage::rebuildCombos() {
   refreshPreview();
 }
 
+bool AppDetailPage::isReset() const {
+  const auto item = app_ && !app_->interfaceName.empty() ? interfaces_.find(app_->interfaceName) : nullptr;
+  return item && item->isConnected() && decode(item->output()).state == kReset;
+}
+
+void AppDetailPage::onWorkflowUpdated() {
+  if (!app_ || !isVisible()) return;   // showEvent() catches up
+  if (isReset() || cleared_) refreshPreview();
+}
+
 void AppDetailPage::refreshPreview() {
+  showPreview();
+  cleared_ = isReset();
+  if (!cleared_ || !view_->hasCloud()) return;   // without a cloud its message says why
+  view_->clear();
+  view_->setMessage("Reset - the ZeroMeasurement is shown again with the next command");
+}
+
+void AppDetailPage::showPreview() {
   const auto model = app_ ? models_.findById(app_->zeroMeasurementModelId) : nullptr;
   if (!model || !model->hasCapture()) {
     zeroInfo_->setText("No ZeroMeasurement chosen: pick one of the captured models.");
@@ -203,7 +221,7 @@ void AppDetailPage::onIdFinished() {
 void AppDetailPage::onZeroMeasurementSelected() {
   if (!app_) return;
   apps_.setZeroMeasurement(app_, zeroCombo_->currentData().toString().toStdString());
-  refreshPreview();
+  showPreview();   // also after a Reset: the user wants to see the choice
   emit appChanged();
 }
 
@@ -216,6 +234,7 @@ void AppDetailPage::onSensorSelected() {
 void AppDetailPage::onInterfaceSelected() {
   if (!app_) return;
   apps_.setInterface(app_, interfaceCombo_->currentData().toString().toStdString());
+  refreshPreview();
   emit appChanged();
 }
 

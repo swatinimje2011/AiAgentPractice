@@ -1,0 +1,136 @@
+@startuml 03_classes_data
+!include style.iuml
+title Model, Application and Configuration
+
+package Model {
+  class ModelManager {
+    -clouds_ : map<string, ModelCloudPtr>
+    -dir_ : path
+    +setStorageDir(dir)
+    +add(name, wheel) : AddResult
+    +restore(saved) : AddResult
+    +rename(m, newName) : string
+    +setWheelData(m, d) : string
+    +storeCapture(m, cloud, sensorName, sensorSerial) : string
+    +discardCapture(m)
+    +cloud(m) : ModelCloudPtr
+    +remove(name) : bool
+    +findById(id) : WheelModel
+  }
+  class WheelModel <<struct>> {
+    id : string
+    name : string
+    sensorName : string
+    sensorSerial : string
+    capturedAt : string
+    pointCount : size_t
+    hasCapture() : bool
+  }
+  class WheelData <<struct>> {
+    rimDiameterInch : double
+    rimWidthInch : double
+    boltCount : int
+    boltCirclePcdMm : double
+    boltHoleDiameterMm : double
+    centreBoreMm : double
+    offsetEtMm : double
+  }
+}
+
+package Application {
+  class ApplicationManager {
+    +add(name) : AddResult
+    +restore(saved) : AddResult
+    +rename(app, newName) : string
+    +changeId(app, text) : string
+    +remove(name) : bool
+    +setZeroMeasurement(a, modelId)
+    +setSensor(a, sensorName)
+    +setInterface(a, interfaceName)
+    +usersOf(kind, value) : AppItem[*]
+    +clearReference(kind, value) : int
+    +renameReference(kind, oldValue, newValue) : int
+    +findById(appId) : AppItem
+  }
+  class AppItem <<struct>> {
+    id : int
+    name : string
+    zeroMeasurementModelId : string
+    sensorName : string
+    interfaceName : string
+  }
+  enum AppRef {
+    ZeroMeasurement
+    Sensor
+    Interface
+  }
+}
+
+package Configuration {
+  class ConfigStore {
+    -dir_ : path
+    +modelsDir() : path
+    +saveSensors(c) : bool
+    +loadSensors() : optional<SensorConfig>
+    +saveInterfaces(v) : bool
+    +loadInterfaces() : optional<InterfaceRecord[*]>
+    +saveModels(c) : bool
+    +loadModels() : optional<ModelConfig>
+    +saveApplications(c) : bool
+    +loadApplications() : optional<ApplicationConfig>
+    +saveApp(c) : bool
+    +loadApp() : optional<AppConfig>
+    +lastError() : string
+  }
+  class SensorConfig <<struct>>
+  class SensorRecord <<struct>>
+  class InterfaceRecord <<struct>>
+  class ModelConfig <<struct>>
+  class ModelRecord <<struct>>
+  class ApplicationConfig <<struct>>
+  class ApplicationRecord <<struct>>
+  class AppConfig <<struct>> {
+    version : int
+    appName : string
+    startWithPlcSimulator : bool
+  }
+}
+
+package GUI {
+  class ConfigBinding {
+    +restore() : string[*]
+    +save() : string
+    +settings() : AppConfig
+  }
+}
+class "Sensor::SensorManager" as SM
+class "Communication::CommInterfaceManager" as CM
+
+ModelManager o-- "*" WheelModel
+WheelModel *-- WheelData
+ApplicationManager o-- "*" AppItem
+ApplicationManager ..> AppRef
+AppItem ..> WheelModel : by model id
+
+ConfigStore ..> SensorConfig
+ConfigStore ..> InterfaceRecord
+ConfigStore ..> ModelConfig
+ConfigStore ..> ApplicationConfig
+ConfigStore ..> AppConfig
+SensorConfig *-- "*" SensorRecord
+ModelConfig *-- "*" ModelRecord
+ApplicationConfig *-- "*" ApplicationRecord
+
+ConfigBinding --> ConfigStore
+ConfigBinding *-- AppConfig
+ConfigBinding --> ModelManager
+ConfigBinding --> ApplicationManager
+ConfigBinding --> SM
+ConfigBinding --> CM
+
+note bottom of AppItem
+  Refers to the sensor and the interface
+  by name, to the model by id.
+  Empty text = not set.
+end note
+@enduml

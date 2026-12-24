@@ -1,0 +1,107 @@
+@startuml 04_classes_workflow
+!include style.iuml
+title Workflow: from PLC command to result
+
+package Workflow {
+  class WorkflowController {
+    -phase_ : Phase
+    -app_ : AppItem
+    -sensor_ : ISensor
+    -wheel_ : WheelData
+    -cloud_ : CloudPtr
+    -lastScan_ : CloudPtr
+    +onLog : function
+    +onRun : function
+    +step(in, interfaceName) : PlcTelegram
+    +reportConnectionLost()
+    +phase() : Phase
+    +lastError() : string
+    +appName() : string
+    +lastScan() : CloudPtr
+    +setSimulatedOffset(o)
+    -prepare(in, interfaceName) : Failure
+    -scan() : Failure
+    -process() : Failure
+    -startRun()
+    -endRun(error)
+  }
+  enum Phase {
+    Idle
+    Ready
+    Prepared
+    Scanned
+    Processing
+    Done
+  }
+  class RunResult <<struct>> {
+    appId : uint16
+    sensorId : uint16
+    error : ErrorCode
+    pose : PoseDiff
+    cycleMs : long long
+    finishedAt : system_clock::time_point
+    ok() : bool
+  }
+  class WheelPose <<struct>> {
+    centre : Vector3d
+    normal : Vector3d
+    angle : double
+    boltCount : int
+    error : string
+    ok() : bool
+  }
+  class "WheelPose.h" as Pose <<functions>> {
+    measureWheel(cloud, wheel) : WheelPose
+    poseDifference(reference, scanned) : PoseDiff
+  }
+}
+
+package GUI {
+  class WorkflowRunner <<QObject>> {
+    +{static} kCycleMs = 50
+    -results_ : RunResult[*]
+    +controller(item) : WorkflowController
+    +results() : RunResult[*]
+    +runsOk() : int
+    +runsFailed() : int
+    +problem(item) : QString
+    +log(item) : QStringList
+    +poll() <<slot>>
+    +updated() <<signal>>
+    +runFinished() <<signal>>
+    +connectionLost() <<signal>>
+  }
+  class Entry <<struct>> {
+    log : QStringList
+    connected : bool
+    lost : bool
+    received : TelegramBytes
+  }
+}
+
+class "Application::ApplicationManager" as AM
+class "Model::ModelManager" as MM
+class "Sensor::SensorManager" as SM
+class "Communication::CommInterfaceManager" as CM
+class "Calibration::CalibrationSession" as CS
+
+WorkflowRunner *-- "one per interface" Entry
+Entry *-- "1" WorkflowController
+WorkflowRunner o-- "*" RunResult
+WorkflowRunner --> CM
+WorkflowController +-- Phase
+WorkflowController ..> RunResult : onRun
+WorkflowController *-- "reference_" WheelPose
+WorkflowController ..> Pose
+Pose ..> WheelPose
+WorkflowController --> AM
+WorkflowController --> MM
+WorkflowController --> SM
+WorkflowController ..> CS : levelOf()
+
+note right of WorkflowRunner
+  Timer on the GUI thread. A connection that
+  starts or ends gets a new controller.
+  Results are kept in memory only.
+end note
+@enduml

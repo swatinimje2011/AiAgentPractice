@@ -1,0 +1,88 @@
+@startuml 06_classes_tools
+!include style.iuml
+title PLC Simulator and Test Explorer
+
+package PlcSimulator {
+  class SimulatorWindow <<QMainWindow>> {
+    +plc() : SimulatedPlc
+  }
+  class SimulatedPlc <<QObject>> {
+    +{static} kSendMs = 100
+    +{static} kSilenceMs = 3000
+    +{static} kAnswerTimeoutMs = 5000
+    -server_ : QTcpServer
+    -client_ : QTcpSocket
+    -steps_ : deque<StateBit>
+    +start(port, allowOthers) : QString
+    +stop()
+    +command(bit, appId, sensorId)
+    +setBit(byteNo, bit, on, oneStateOnly)
+    +runCycle(appId, sensorId)
+    +runStress(cycles, delayMs, appId, sensorId)
+    +stopCycle()
+    +setCommandDelay(ms)
+    +changed() <<signal>>
+    +log(line) <<signal>>
+    +cycleFinished(ok, text) <<signal>>
+    +stressFinished(complete) <<signal>>
+  }
+  class StressStats <<struct>> {
+    planned, passed, failed : int
+    minMs, maxMs, sumMs : qint64
+    failures : QMap<QString, int>
+  }
+  class BitsView <<QWidget>> {
+    +setBytes(b)
+    +bitToggled(byteNo, bit, on) <<signal>>
+  }
+}
+class "Communication::PlcTelegram" as T <<struct>>
+
+package TestExplorer {
+  class ExplorerWindow <<QMainWindow>> {
+    +runner() : TestRunner
+  }
+  class TestRunner <<QObject>> {
+    +discover()
+    +runAll(buildFirst)
+    +run(keys, buildFirst)
+    +stop()
+    +tests() : TestCase[*]
+    +state() : State
+    +testChanged(key) <<signal>>
+    +finished() <<signal>>
+  }
+  enum State {
+    Idle
+    Building
+    Discovering
+    Running
+  }
+  class TestProgram <<struct>> {
+    module : QString
+    path : QString
+  }
+  class TestCase <<struct>> {
+    module, program, suite, name : QString
+    status : Status
+    ms : int
+    output : QString
+  }
+  class Job <<struct>> {
+    pending : QStringList
+    process : QProcess
+  }
+}
+
+SimulatorWindow *-- SimulatedPlc
+SimulatorWindow *-- "2" BitsView
+SimulatedPlc *-- StressStats
+SimulatedPlc *-- T
+BitsView ..> T
+
+ExplorerWindow *-- TestRunner
+TestRunner +-- State
+TestRunner *-- "*" TestProgram
+TestRunner *-- "*" TestCase
+TestRunner *-- "*" Job
+@enduml

@@ -20,7 +20,7 @@ class ConfigBinding {
     models_.setStorageDir(store_.modelsDir());   // model clouds are saved as Config/Models/<id>.pcd
   }
 
-  /// Re-creates the saved sensors, interfaces (all start Disconnected), models and apps.
+  /// Re-creates the saved sensors, interfaces (all start Disconnected), models and apps, and reads the settings.
   /// An App's reference to something that no longer exists is cleared (and reported).
   /// Returns human-readable problems; entries that cannot be restored are skipped.
   std::vector<std::string> restore();
@@ -28,12 +28,15 @@ class ConfigBinding {
   /// Writes Sensor.json, CommunicationInterface.json, Model.json, Application.json and App.json. Empty string = success.
   std::string save();
 
+  AppConfig& settings() { return settings_; }   ///< App.json: options of the application itself
+
  private:
   ConfigStore& store_;
   SensorManager& sensors_;
   CommInterfaceManager& interfaces_;
   ModelManager& models_;
   ApplicationManager& apps_;
+  AppConfig settings_;
 };
 
 }  // namespace wm

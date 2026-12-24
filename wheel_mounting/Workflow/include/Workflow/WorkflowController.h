@@ -18,6 +18,7 @@ struct RunResult {
   ErrorCode error = ErrorCode::None;          ///< why it failed
   PoseDiff pose;                              ///< only when ok()
   long long cycleMs = 0;                      ///< first command of the run (Reset, if sent) -> result, with the PLC's pauses
+  std::chrono::system_clock::time_point finishedAt;   ///< date and time of the result
   bool ok() const { return error == ErrorCode::None; }
 };
 

@@ -80,6 +80,12 @@ std::vector<std::string> ConfigBinding::restore() {
   } else if (!store_.lastError().empty()) {
     problems.push_back(store_.lastError());
   }
+
+  if (auto saved = store_.loadApp()) {
+    settings_ = *saved;
+  } else if (!store_.lastError().empty()) {
+    problems.push_back(store_.lastError());
+  }
   return problems;
 }
 
@@ -107,7 +113,7 @@ std::string ConfigBinding::save() {
   for (const auto& a : apps_.apps()) ac.apps.push_back({a->name, a->zeroMeasurementModelId, a->sensorName, a->interfaceName, a->id});
   if (!store_.saveApplications(ac)) return store_.lastError();
 
-  if (!store_.saveApp({})) return store_.lastError();
+  if (!store_.saveApp(settings_)) return store_.lastError();
   return {};
 }
 

@@ -1,16 +1,21 @@
 // The PLC Simulator against the real application code, over TCP on this computer.
 #include "../../GUI/tests/QtTest.h"
 
+#include <QCheckBox>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QToolButton>
 #include <cmath>
+#include <memory>
 
 #include "GUI/CommunicationDetailPage.h"
+#include "GUI/MainWindow.h"
+#include "GUI/PlcSimulatorProcess.h"
 #include "GUI/WorkflowRunner.h"
 #include "PlcSimulator/SimulatorWindow.h"
 
@@ -364,4 +369,47 @@ TEST_F(PlcSimulatorTest, PartnerThatNeverSendsAnythingIsDropped) {
   EXPECT_TRUE(q->connect());
   EXPECT_TRUE(waitFor([&] { return !q->isConnected(); }, ICommInterface::kSilenceMs + 2000));
   EXPECT_NE(q->linkError().find("no data"), std::string::npos);
+}
+
+// ---- Option "Start with PLC Simulator": the application runs the real program ----
+
+/// Programs started by this test that are running now.
+static int runningSimulators() {
+  QProcess ps;
+  ps.start("pgrep", {"-c", "-P", QString::number(QCoreApplication::applicationPid()), "-f", PLC_SIMULATOR_PROGRAM});
+  ps.waitForFinished();
+  return ps.readAllStandardOutput().trimmed().toInt();
+}
+
+TEST(StartWithPlcSimulator, OpensAndClosesWithTheOptionAndTheApplication) {
+  QTemporaryDir dir;
+  const QString cfg = dir.filePath("Config");
+  auto w = std::make_unique<MainWindow>(cfg, PLC_SIMULATOR_PROGRAM);
+  const auto option = [&] { return w->findChild<QCheckBox*>("startWithPlcSimulator"); };
+  const auto running = [&] { return w->findChild<PlcSimulatorProcess*>()->isRunning(); };
+  const auto status = [&] { return w->findChild<QLabel*>("plcSimulatorStatus")->text(); };
+  EXPECT_FALSE(running());
+  EXPECT_EQ(runningSimulators(), 0);
+
+  option()->click();   // on: opens now
+  EXPECT_TRUE(waitFor([&] { return runningSimulators() == 1; }));
+  EXPECT_EQ(status(), "The PLC Simulator is running.");
+  option()->click();   // off: closes now
+  EXPECT_FALSE(running());
+  EXPECT_EQ(runningSimulators(), 0);
+  EXPECT_EQ(status(), "The PLC Simulator is not running.");
+
+  option()->click();
+  EXPECT_TRUE(waitFor([&] { return runningSimulators() == 1; }));
+  w.reset();           // the application is closed
+  EXPECT_EQ(runningSimulators(), 0);
+
+  w = std::make_unique<MainWindow>(cfg, PLC_SIMULATOR_PROGRAM);   // next start: opens by itself
+  EXPECT_TRUE(option()->isChecked());
+  EXPECT_TRUE(waitFor([&] { return runningSimulators() == 1; }));
+
+  option()->click();
+  w = std::make_unique<MainWindow>(cfg, PLC_SIMULATOR_PROGRAM);   // switched off: stays closed
+  EXPECT_FALSE(option()->isChecked());
+  EXPECT_FALSE(running());
 }

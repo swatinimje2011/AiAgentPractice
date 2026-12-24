@@ -9,6 +9,7 @@
 #include "Model/ModelManager.h"
 #include "Sensor/SensorManager.h"
 
+class QLabel;
 class QListWidget;
 class QSplitter;
 class QStackedWidget;
@@ -19,8 +20,10 @@ class AppTab;
 class CommunicationTab;
 class LiveViewTab;
 class ModelTab;
+class PlcSimulatorProcess;
 class ResultTab;
 class SensorTab;
+class SettingsTab;
 class WorkflowRunner;
 
 /// Top-level window: owns the sensors, interfaces, models and apps; the left sidebar switches between the pages.
@@ -29,7 +32,8 @@ class MainWindow : public QMainWindow {
  public:
   /// configDir: where Sensor.json, CommunicationInterface.json, Model.json, Application.json, App.json and Models/ live.
   /// Saved sensors/interfaces are restored from it now; changes are saved to it as you go.
-  explicit MainWindow(const QString& configDir, QWidget* parent = nullptr);
+  /// plcSimulator: program opened by the option "Start with PLC Simulator"; empty = PlcSimulator.out next to this application.
+  explicit MainWindow(const QString& configDir, const QString& plcSimulator = {}, QWidget* parent = nullptr);
 
   const SensorManager& sensorManager() const { return manager_; }
   const CommInterfaceManager& commManager() const { return commManager_; }
@@ -38,6 +42,7 @@ class MainWindow : public QMainWindow {
 
  private:
   void persist();
+  void updateClock();   ///< shows the current date and time, then again when the next second starts
 
   SensorManager manager_;
   CommInterfaceManager commManager_;
@@ -46,8 +51,9 @@ class MainWindow : public QMainWindow {
   ConfigStore store_;
   ConfigBinding binding_;
   WorkflowRunner* workflow_;   // answers the PLC / robot, whatever page is shown
+  PlcSimulatorProcess* simulator_;   // closed together with this window
   QSplitter* splitter_;    // draggable separator between sidebar and page
-  QListWidget* nav_;       // left sidebar: Live View / Sensor / Communication Interface / Model / App / Result
+  QListWidget* nav_;       // left sidebar: Live View / Sensor / Communication Interface / Model / App / Result / Settings
   QStackedWidget* pages_;  // page for the selected sidebar entry
   SensorTab* sensorTab_;
   LiveViewTab* liveTab_;
@@ -55,6 +61,8 @@ class MainWindow : public QMainWindow {
   ModelTab* modelTab_;
   AppTab* appTab_;
   ResultTab* resultTab_;
+  SettingsTab* settingsTab_;
+  QLabel* clock_;          // bottom right, on every page
 };
 
 }  // namespace wm

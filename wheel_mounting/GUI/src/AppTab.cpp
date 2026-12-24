@@ -127,6 +127,8 @@ void AppTab::onInterfacesChanged() {
   if (changed) emit appsChanged();
 }
 
+void AppTab::onWorkflowUpdated() { detail_->onWorkflowUpdated(); }
+
 void AppTab::onAddClicked() {
   AddAppDialog dlg(apps_, this);
   if (dlg.exec() != QDialog::Accepted) return;

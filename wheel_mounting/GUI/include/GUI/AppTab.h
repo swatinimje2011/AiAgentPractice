@@ -33,6 +33,7 @@ class AppTab : public QWidget {
   void refresh();               ///< rebuild tiles / rows
   void onSensorsChanged();      ///< Apps follow renamed sensors and forget removed ones
   void onInterfacesChanged();   ///< same for communication interfaces
+  void onWorkflowUpdated();     ///< a Reset empties the preview of the App shown
 
  signals:
   void appsChanged();  ///< added, removed, renamed or a choice changed (needs saving)
