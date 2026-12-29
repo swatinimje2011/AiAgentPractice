@@ -1,0 +1,152 @@
+@startuml 02_classes_devices
+!include style.iuml
+title Sensor, Calibration and Communication
+
+package Sensor {
+  abstract class ISensor {
+    +id() : string {abstract}
+    +name() : string
+    +serialNumber() : string
+    +sensorId() : int
+    +calibrationJson() : string
+    +supportsCalibration() : bool
+    +setWheelUnderTest(WheelSpec)
+    +setWheelOffset(WheelOffset)
+    +connect() : bool {abstract}
+    +disconnect() {abstract}
+    +isConnected() : bool {abstract}
+    +grabCloud() : CloudPtr {abstract}
+  }
+  class SimEnsensoSensor {
+    -scene_ : SimWheelScene
+    -grabMutex_ : mutex
+  }
+  class SimWheelScene {
+    +raycast(dir) : optional<Hit>
+    +apply(WheelSpec)
+    +setOffset(WheelOffset)
+  }
+  class SensorParams <<struct>> {
+    rateHz : double
+    noiseScale : double
+  }
+  class WheelSpec <<struct>>
+  class WheelOffset <<struct>>
+  class SensorFactory <<singleton>> {
+    +available() : Entry[*]
+    +create(id) : unique_ptr<ISensor>
+  }
+  class SensorManager {
+    +add(typeId, name) : AddResult
+    +restore(typeId, name, serial, sensorId) : AddResult
+    +rename(sensor, newName) : string
+    +changeId(sensor, text) : string
+    +remove(name) : bool
+    +find(name) : ISensor
+    +findById(sensorId) : ISensor
+    +connectedSensors() : ISensor[*]
+  }
+}
+
+package Calibration {
+  class CalibrationSession {
+    +captureCameraView() : CaptureResult
+    +calibrateCamera() : CameraCalibration
+    +captureRobotPose() : CaptureResult
+    +calibrateHandEye() : HandEyeCalibration
+    +resetAll()
+    +toJson() : string
+    +loadJson(json) : bool
+    +{static} levelOf(json) : CalibrationLevel
+  }
+  class CameraCalibration <<struct>>
+  class HandEyeCalibration <<struct>>
+  class CaptureResult <<struct>>
+  enum CalibrationLevel {
+    None
+    IntrinsicOnly
+    Full
+  }
+}
+
+package Communication {
+  abstract class ICommInterface {
+    +{static} kSendMs = 100
+    +{static} kSilenceMs = 3000
+    +{static} kConnectTimeoutMs = 2000
+    -pending_ : deque<TelegramBytes>
+    -thread_ : thread
+    +id() : string {abstract}
+    +name() : string
+    +defaultPort() : int {abstract}
+    +setHost(ipv4) : bool
+    +setPort(p)
+    +connect() : bool
+    +disconnect()
+    +isConnected() : bool
+    +linkError() : string
+    +nextInput() : TelegramBytes
+    +output() : TelegramBytes
+    +setOutput(b)
+    -exchange()
+  }
+  class KukaInterface {
+    default port 54600
+  }
+  class AbbInterface {
+    default port 6510
+  }
+  class Plc64Interface {
+    default port 2000
+  }
+  class CommInterfaceFactory <<singleton>> {
+    +available() : Entry[*]
+    +create(id) : unique_ptr<ICommInterface>
+  }
+  class CommInterfaceManager {
+    +add(typeId, name) : AddResult
+    +rename(item, newName) : string
+    +remove(name) : bool
+    +find(name) : ICommInterface
+    +interfaces() : ICommInterface[*]
+  }
+  class PlcTelegram <<struct>> {
+    state : uint8
+    error : uint16
+    appId : uint16
+    sensorId : uint16
+    pose : PoseDiff
+  }
+  class PoseDiff <<struct>> {
+    xMm, yMm, zMm : double
+    yawDeg, pitchDeg, rollDeg : double
+  }
+}
+
+ISensor <|-- SimEnsensoSensor
+SimEnsensoSensor *-- SimWheelScene
+ISensor *-- SensorParams
+ISensor ..> WheelSpec
+ISensor ..> WheelOffset
+SensorManager o-- "*" ISensor
+SensorManager ..> SensorFactory : creates with
+SensorFactory ..> SimEnsensoSensor : creates
+
+CalibrationSession *-- CameraCalibration
+CalibrationSession *-- HandEyeCalibration
+CalibrationSession ..> CaptureResult
+CalibrationSession ..> CalibrationLevel
+
+ICommInterface <|-- KukaInterface
+ICommInterface <|-- AbbInterface
+ICommInterface <|-- Plc64Interface
+CommInterfaceManager o-- "*" ICommInterface
+CommInterfaceManager ..> CommInterfaceFactory : creates with
+ICommInterface ..> PlcTelegram : 22 bytes,\nencode() / decode()
+PlcTelegram *-- PoseDiff
+
+note bottom of CalibrationSession
+  Separate from Sensor: the result travels
+  as JSON text in ISensor::calibrationJson().
+end note
+@enduml

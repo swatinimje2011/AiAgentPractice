@@ -1,0 +1,54 @@
+@startuml 01_modules
+!include style.iuml
+title Modules: programs, libraries and what they use
+
+package "Programs (build/)" {
+  [WheelMounting.out\n(App)] as App
+  [PlcSimulator.out] as PlcSimulator
+  [TestExplorer.out] as TestExplorer
+}
+
+[GUI\n<size:11>Qt 6 Widgets</size>] as GUI
+
+package "Libraries without GUI" {
+  [Workflow\n<size:11>OpenCV (internal)</size>] as Workflow
+  [Sensor\n<size:11>PCL</size>] as Sensor
+  [Model\n<size:11>PCL</size>] as Model
+  [Communication\n<size:11>POSIX sockets, threads</size>] as Communication
+  [Application] as Application
+  [Calibration\n<size:11>OpenCV (internal), nlohmann-json</size>] as Calibration
+  [Configuration\n<size:11>nlohmann-json</size>] as Configuration
+}
+
+folder "Config/" as Config
+note bottom of Config
+  Sensor.json, CommunicationInterface.json,
+  Model.json, Application.json, App.json,
+  Models/<id>.pcd (written by Model)
+  Default: build/Config, or WM_CONFIG_DIR
+end note
+
+App --> GUI
+GUI --> Workflow
+GUI --> Configuration
+GUI --> Calibration
+GUI --> Sensor
+GUI --> Communication
+GUI --> Model
+GUI --> Application
+Workflow --> Sensor
+Workflow --> Communication
+Workflow --> Model
+Workflow --> Application
+Workflow ..> Calibration : internal
+PlcSimulator --> Communication : telegram layout
+GUI ..> PlcSimulator : starts and closes it\n(option in Settings)
+PlcSimulator <..> Communication : TCP, 22 bytes each way
+Configuration ..> Config
+Model ..> Config
+
+note bottom of TestExplorer
+  Uses no module. Starts the
+  Google Test program of each module.
+end note
+@enduml

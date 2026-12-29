@@ -1,0 +1,82 @@
+@startuml 08_sequence_run
+!include style.iuml
+title One measuring run, from Reset to the Result page
+
+participant "PLC / robot\nor PlcSimulator" as PLC
+participant "ICommInterface\n(own thread)" as COM
+participant "WorkflowRunner\n(every 50 ms)" as R
+participant WorkflowController as C
+participant ISensor as S
+participant "WheelPose.h" as P
+participant "AppTab /\nAppDetailPage" as A
+participant LiveViewTab as L
+participant ResultTab as T
+
+note over PLC, COM : Both sides send 22 bytes on every change and at least every 100 ms.
+note over R, C
+  Each command takes the same path: poll() reads nextInput(), calls step()
+  and passes the answer to setOutput(). updated() is sent on every change.
+end note
+
+== Reset ==
+PLC -> COM : Reset
+R -> COM : nextInput()
+R -> C : step(Reset)
+C -> C : drop(), phase Idle, startRun()
+C --> R : Reset
+R -> COM : setOutput()
+COM -> PLC : Reset
+R ->> A : updated()
+A -> A : isReset(): preview is emptied
+R ->> L : updated()
+L -> L : scan disappears
+
+== Ready ==
+PLC -> COM : Ready
+R -> C : step(Ready)
+C --> R : Ready
+COM -> PLC : Ready
+R ->> A : updated()
+A -> A : preview shows the ZeroMeasurement again
+
+== Prepare ==
+PLC -> COM : Prepare + App ID + Sensor ID
+R -> C : step(Prepare)
+C -> C : prepare(): find App and sensor,\ncheck connection and calibration
+C -> P : measureWheel(ZeroMeasurement)
+P --> C : reference pose
+C --> R : Prepare
+COM -> PLC : Prepare
+
+== Scan ==
+PLC -> COM : Scan
+R -> C : step(Scan)
+C -> S : grabCloud()
+S --> C : cloud
+C --> R : Scan
+COM -> PLC : Scan
+R ->> L : updated()
+L -> L : shows lastScan()
+
+== Process ==
+PLC -> COM : Process
+R -> C : step(Process)
+C --> R : Process
+COM -> PLC : Process
+R -> C : step(), next cycle
+C -> P : measureWheel(scan)
+P --> C : scanned pose
+C -> P : poseDifference(reference, scanned)
+P --> C : PoseDiff
+C -> C : endRun(): cycleMs, finishedAt = now
+C -> R : onRun(RunResult)
+R ->> T : runFinished()
+T -> T : new row on top, with date and time\n(shows the newest 1 to 500, default 100)
+C --> R : Done + X, Y, Z, Yaw, Pitch, Roll
+COM -> PLC : Done + result
+
+== Done ==
+PLC -> COM : Done
+R -> C : step(Done)
+C --> R : Done, result stays
+@enduml

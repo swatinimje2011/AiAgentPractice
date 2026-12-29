@@ -1,0 +1,53 @@
+@startuml 09_sequence_start_and_save
+!include style.iuml
+title Starting the application and saving changes
+
+actor User
+participant main
+participant MainWindow as W
+participant ConfigBinding as B
+participant ConfigStore as F
+participant "Managers\n(Sensor, Interface, Model, App)" as M
+participant "Page\n(e.g. SensorTab)" as T
+participant AppTab as A
+participant "PlcSimulator.out" as P
+
+== Start ==
+User -> main : start
+main -> W ** : configDir
+W -> B ** : store and managers
+B -> M : ModelManager::setStorageDir(modelsDir())
+W -> B : restore()
+B -> F : loadSensors(), loadInterfaces(),\nloadModels(), loadApplications(), loadApp()
+F --> B : records
+B -> M : re-create the entries
+note right of M : Everything starts disconnected.\nClouds are read on first use.
+B -> B : clear App references\nto things that no longer exist
+B --> W : problems (shown in the status bar)
+W -> T ** : build all pages
+W -> A **
+W -> W : updateClock(), then every second
+opt "Start with PLC Simulator" is on
+  W -> P ** : start the program
+end
+W -> User : show()
+
+== Change, e.g. a sensor is renamed ==
+User -> T : new name
+T -> M : SensorManager::rename()
+T ->> W : sensorsChanged()
+W -> B : persist() calls save()
+B -> F : saveSensors(), saveInterfaces(),\nsaveModels(), saveApplications(), saveApp()
+F -> F : write temp file, then rename
+W --> User : "Configuration saved"
+T ->> A : sensorsChanged()
+A -> M : ApplicationManager::renameReference()
+A ->> W : appsChanged()
+W -> B : persist() calls save()
+
+== Close ==
+User -> W : close
+opt simulator is running
+  W -> P !! : close it
+end
+@enduml

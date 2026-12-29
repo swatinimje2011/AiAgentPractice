@@ -1,0 +1,43 @@
+@startuml 07_state_workflow
+!include style.iuml
+hide empty description
+title WorkflowController: phases of one PLC connection
+
+state "Any phase" as Any {
+  state "Idle\n(no App is running)" as Idle
+  state Ready
+  state Prepared
+  state Scanned
+  state Processing
+  state Done
+
+  Idle -down-> Ready : Ready
+  Ready -down-> Prepared : Prepare [checks passed]
+  Prepared -down-> Scanned : Scan [scan has points]
+  Scanned -down-> Processing : Process
+  Processing -down-> Done : next step\n[wheel found and result fits] / send result
+  Processing -up-> Prepared : next step [failed] / error 305 or 306
+  Done -up-> Scanned : Scan (next wheel, same App)
+  Done --> Done : Done / result stays
+}
+[*] --> Idle : new connection
+Any -up-> Idle : Reset
+
+note right of Any
+  **Also possible**
+  Ready: from Prepared, Scanned and Done back to Ready.
+  Prepare: from Prepared, Scanned and Done, selects an App again.
+  Scan: from Scanned, repeats the scan.
+
+  **When a command fails**
+  Prepare: to Ready, error 101, 103, 201, 301, 302 or 303.
+  Scan: to Prepared, error 101, 102 or 103.
+  Wrong order or several bits: the phase stays, error 307.
+
+  A command other than Reset that arrives in Processing
+  is left for the step after the result was sent (it is
+  lost if another telegram is already queued by then).
+  A lost connection ends the controller. The next one starts
+  in Idle and sends error 304 until the first command.
+end note
+@enduml

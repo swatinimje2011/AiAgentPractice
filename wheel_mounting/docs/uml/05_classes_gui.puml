@@ -1,0 +1,140 @@
+@startuml 05_classes_gui
+!include style.iuml
+left to right direction
+title GUI: window, pages and widgets
+
+class MainWindow <<QMainWindow>> {
+  -clock_ : QLabel
+  -persist()
+  -updateClock()
+}
+note bottom of MainWindow
+  Owns the four managers, ConfigStore and ConfigBinding.
+  clock_ is in the status bar, so every page shows it.
+end note
+
+class WorkflowRunner <<QObject>>
+class PlcSimulatorProcess <<QObject>> {
+  -process_ : QProcess
+  +start()
+  +stop()
+  +isRunning() : bool
+  +lastError() : QString
+  +changed() <<signal>>
+}
+
+package "Pages" {
+  class LiveViewTab {
+    +refresh() <<slot>>
+  }
+  class SensorTab {
+    +sensorsChanged() <<signal>>
+  }
+  class CommunicationTab {
+    +onConnectionLost() <<slot>>
+    +interfacesChanged() <<signal>>
+  }
+  class ModelTab {
+    +refresh()
+    +modelsChanged() <<signal>>
+  }
+  class AppTab {
+    +refresh()
+    +onSensorsChanged()
+    +onInterfacesChanged()
+    +onWorkflowUpdated()
+    +appsChanged() <<signal>>
+  }
+  class ResultTab {
+    +{static} kMaxShown = 500
+    +{static} kDefaultShown = 100
+    -shown_ : QSpinBox
+    -onRunFinished()
+  }
+  class SettingsTab {
+    -startSimulator_ : SlideSwitch
+    +settingsChanged() <<signal>>
+  }
+}
+
+package "Detail pages" {
+  class SensorDetailPage
+  class CommunicationDetailPage
+  class ModelDetailPage
+  class AppDetailPage {
+    -cleared_ : bool
+    +showApp(app)
+    +onWorkflowUpdated()
+    -isReset() : bool
+    -refreshPreview()
+  }
+}
+
+package Widgets {
+  class SensorPanel
+  class CaptureWidget
+  class AcquisitionWorker <<own thread>>
+  class CalibrationWidget
+  class WorkflowWidget
+  class WheelDataForm
+  class SlideSwitch <<QCheckBox>>
+  class CloudView {
+    +hasCloud() : bool
+    +setCloud(cloud)
+    +clear()
+    +setMessage(text)
+  }
+  class ResultModel <<QAbstractTableModel>> {
+    -limit_ : int
+    +addNewest()
+    +setLimit(limit)
+  }
+}
+
+package Dialogs {
+  class AddItemDialog
+  class AddSensorDialog
+  class AddModelDialog
+  class AddAppDialog
+}
+
+MainWindow *-- WorkflowRunner
+MainWindow *-- LiveViewTab
+MainWindow *-- SensorTab
+MainWindow *-- CommunicationTab
+MainWindow *-- ModelTab
+MainWindow *-- AppTab
+MainWindow *-- ResultTab
+MainWindow *-- SettingsTab
+MainWindow *-- PlcSimulatorProcess
+
+SensorTab *-- SensorDetailPage
+CommunicationTab *-- CommunicationDetailPage
+ModelTab *-- ModelDetailPage
+AppTab *-- AppDetailPage
+
+LiveViewTab *-- CloudView
+ResultTab *-- ResultModel
+SettingsTab *-- SlideSwitch
+SensorDetailPage *-- SensorPanel
+SensorDetailPage *-- CaptureWidget
+SensorDetailPage *-- CalibrationWidget
+CommunicationDetailPage *-- WorkflowWidget
+ModelDetailPage *-- WheelDataForm
+ModelDetailPage *-- CloudView
+AppDetailPage *-- CloudView
+CaptureWidget *-- CloudView
+CaptureWidget *-- AcquisitionWorker
+
+SensorTab ..> AddSensorDialog
+CommunicationTab ..> AddItemDialog
+ModelTab ..> AddModelDialog
+AppTab ..> AddAppDialog
+AddItemDialog <|-- AddSensorDialog
+AddModelDialog *-- WheelDataForm
+
+LiveViewTab ..> WorkflowRunner
+ResultModel ..> WorkflowRunner
+WorkflowWidget ..> WorkflowRunner
+SettingsTab ..> PlcSimulatorProcess
+@enduml
